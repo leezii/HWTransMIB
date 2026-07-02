@@ -1,0 +1,154 @@
+# Changelog
+
+本项目所有显著变更记录在此。版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
+
+## [v0.7.0] - 2026-07-03
+
+### 第一档优化(代码质量 + 易用性)
+
+#### 重构
+- **拆分 main_window(706→587 行)**:抽出 `layout_persistence.py`(列宽/splitter 持久化)+ `detail_panels.py`(收藏/历史表交互)两个无状态模块,MainWindow 保持唯一状态中心
+
+#### 新增
+- **kernel 日志**:6 处静默 except 补 `logger.debug`(tree_builder 4 处、resources、main_window 图标),debug 级别 no-op,需要诊断时手动开启
+- **搜索无结果反馈**:无匹配时显示"未找到匹配节点"提示而非隐藏列表
+
+#### 修复
+- **详情区隐藏后重启被锁死为 0 高度**:主 splitter 在详情隐藏时保存了 `[N, 0]` 尺寸,下次启动恢复导致详情区可见但高度 0(点详情按钮也看不到)。修复:隐藏时不保存主 splitter 尺寸 + 恢复时防御 0 值
+
+## [v0.6.0] - 2026-07-03
+
+### UI 三梯队优化
+
+#### 深色模式(跟随系统)
+- **QSS 变量化**:硬编码颜色改为 `@变量` 占位符,新增 `theme-light.json`/`theme-dark.json` 双主题配色(13 个 token)
+- **跟随系统主题**:监听 `QStyleHints.colorSchemeChanged`,macOS/Windows 自动切换深浅,Linux 回退浅色
+- 深色配色参考 Catppuccin Mocha
+
+#### 易用性
+- **键盘快捷键**:导入(Ctrl/Cmd+O)、搜索(Ctrl/Cmd+F)、详情(Ctrl+D)
+- **节点图例栏**:树顶部 6 种 SVG 图标 + 文字说明(模块/子树/标量/表/行/列)
+- **空状态引导**:未导入 MIB 时树区显示居中引导卡片(大图标 + 导入按钮 + 快捷键提示)
+
+#### 复制反馈 + 错误样式
+- **复制按钮闪烁**:OID 构造对话框复制后按钮临时变"✓ 已复制"(替代打断性的模态弹窗)
+- **错误预览红色**:预览区错误文本用红色区分(`#dc2626`,QSS dynamic property)
+
+#### 搜索 + 表格交互
+- **搜索匹配维度标签**:列表项显示命中维度 `[名称]`/`[OID]`/`[描述]`(kernel 层 SearchResult 计算)
+- **收藏/历史表行级交互**:双击跳转/复制、右键菜单(复制 OID / 取消收藏 / 跳转节点 / 删除)
+- **删除历史单项**:`UserData.remove_history_entry`
+
+## [v0.5.5] - 2026-07-02
+
+### 修复
+- **MIB 导入模块名**:使用 `DEFINITIONS` 模块名而非文件名,修复某些 MIB 导入后无法定位节点的问题
+
+## [v0.5.0] - 2026-07-02
+
+### OctetString 模板预填
+
+#### 新增
+- **字符串类索引列模板预填**:构造表列 OID 时,对 OctetString/IpAddress/PhysAddress 等字符串类索引列按列 OID 精确匹配,从 `~/.hwtransmib/templates.json` 预填纯文本模板,用户稍作修改即可
+- **StringTemplateStore**(kernel):容错读取 JSON + 按 OID 查询,文件缺失/损坏/非 UTF-8 均不崩溃
+- **UserData.base_dir 属性**:暴露用户数据目录供外部拼资源路径
+
+#### 容错
+- `reload()` 防 shape-malformed JSON(合法 JSON 但形状错误)和 UnicodeDecodeError(非 UTF-8 文件)
+
+## [v0.3.0] - 2026-07-01
+
+### 详情面板优化
+
+#### 新增
+- **详情区可拖动 splitter**:属性面板 ↔ 收藏/历史 Tab,宽度可调
+- **历史表 4 列**:时间 / OID / 节点 / 索引,索引列多行显示联合索引
+- **列宽持久化**:详情 splitter 比例 + 收藏/历史表列宽记忆
+- **历史记录索引值**:`build_and_record` 记录 index_values,历史表展示
+
+### TC 枚举自动补全
+
+#### 新增
+- **OID 构造器 TC 枚举补全**:带枚举的索引列(如 InetVersion)输入时下拉匹配枚举名(ipv4/ipv6)
+- **枚举名索引编码**:kernel 接受 TC 枚举名,PySnmp 按名编码为对应整数
+- **枚举值范围校验**:超出枚举值范围的数字被拒绝
+
+## [v0.2.2] - 2026-06-30
+
+### 修复
+- **历史按时间倒序**:历史记录按 timestamp 倒序显示(修复 LRU 插入顺序与 timestamp 不一致时乱序)
+
+## [v0.2.1] - 2026-06-30
+
+### 修复
+- **0 列宽导致树空白**:config 里保存的 0 列宽被忽略,回退默认 2:1 比例(修复异常布局状态导致树内容完全看不见)
+
+## [v0.2] - 2026-06-28
+
+### 中优先级优化
+
+#### 新增
+- **搜索结果下拉列表**:实时匹配 + 点击跳转
+- **历史表时间列**:格式化时间戳显示
+- **AUGMENTS 回归测试**:ifXTable 继承 ifEntry 索引的测试覆盖
+- **IMPLIED 索引回归测试**:SNMP-COMMUNITY-MIB 隐式索引
+
+#### 性能
+- **搜索基准**:6184 节点 P95 0.49ms/0.93ms,无需优化(YAGNI)
+
+### TC 包装整数类型检测
+
+#### 修复
+- **TC 包装整数索引检测**:通过 PySnmp 基类链准确识别 TC 包装类型(如 InetVersion/InterfaceIndex),避免误判为字符串
+
+### 文档 + CI
+- **README + MIT LICENSE**:开发者指南(架构/测试/打包)
+- **CI 缓存**:uv cache + actions 升级到 Node 24 运行时
+
+## [v0.1.1] - 2026-06-28
+
+### 打包(PyInstaller + 三平台 CI)
+
+#### 新增
+- **PyInstaller 打包**:`hwtransmib.spec` + `build.sh`,macOS 产出 `.app`
+- **三平台 CI**:GitHub Actions 自动构建 macOS/Windows/Linux,tag 触发发布到 Releases
+- **macOS .icns 图标**
+- **标准 MIB 随包分发**:通过 importlib.resources 兼容 PyInstaller
+
+#### 修复
+- **CI Release 权限**:补充 `contents:write` 权限
+- **CI spec 文件**:`*.spec` ignore 规则误排除打包配置,改为例外提交
+
+## [v0.1] - 2026-06-26
+
+### 首次发布:SNMP MIB 浏览与 OID 构造工具
+
+#### 内核层(kernel,纯 Python 无 Qt 依赖)
+- **MIB 解析**:封装 PySnmp 7.1 MibBuilder + PySMI 宽松编译(容忍厂商 MIB 尾随逗号等语法瑕疵)
+- **OID 层级树**:按 OID 层级组织,节点类型推断(MODULE/SUBTREE/SCALAR/TABLE/ROW/COLUMN)+ 索引提取
+- **OID 构造引擎**:复用 PySnmp `getInstIdFromIndices` 的 SNMP 索引编码(标量 `.0`、表列索引、多列复合索引、IMPLIED 字符串)
+- **模糊搜索**:名称/OID/描述子串匹配,完整 OID 精确命中优先
+
+#### 持久化层
+- **JsonStore**:原子写入(临时文件 + os.replace)+ 损坏时备份回退
+- **UserData**:config/imports/favorites/history 四存储,收藏按 OID 去重,历史 LRU(上限 200)
+
+#### 服务层
+- **ImportService / OidBuildService / SearchService**:编排 kernel + persistence
+
+#### UI 层(PySide6)
+- **MIB 树**:展开状态记忆、2:1 列宽、树主题应用图标
+- **属性面板**:键值对展示(SYNTAX/ACCESS/STATUS/DESCRIPTION 等)+ 索引构成
+- **OID 构造对话框**:实时预览、上下文菜单、收藏、自动重载上次导入
+
+#### 测试
+- **真实 MIB fixtures**(IF-MIB、SNMPv2-*、IANAifType)
+- **内核覆盖率 ≥90%**
+
+---
+
+## 版本约定
+
+- **主版本**:不兼容的 API 变更
+- **次版本**:向下兼容的新功能
+- **修订号**:向下兼容的缺陷修复
