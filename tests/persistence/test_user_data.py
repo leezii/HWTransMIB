@@ -97,3 +97,23 @@ def test_base_dir_property_exposed(tmp_path):
     """UserData.base_dir 返回构造时传入的目录路径。"""
     ud = UserData(base_dir=tmp_path)
     assert ud.base_dir == tmp_path
+
+
+def test_remove_history_entry(tmp_path):
+    """remove_history_entry 按 oid 删除指定历史项。"""
+    ud = UserData(base_dir=tmp_path)
+    ud.add_history_entry({"oid": "1.1", "name": "a", "timestamp": 1000})
+    ud.add_history_entry({"oid": "1.2", "name": "b", "timestamp": 2000})
+    ud.remove_history_entry("1.1")
+    items = ud.history()["items"]
+    oids = [e["oid"] for e in items]
+    assert "1.1" not in oids
+    assert "1.2" in oids
+
+
+def test_remove_history_entry_nonexistent_noop(tmp_path):
+    """删除不存在的历史项 → 无副作用,不报错。"""
+    ud = UserData(base_dir=tmp_path)
+    ud.add_history_entry({"oid": "1.1", "name": "a"})
+    ud.remove_history_entry("9.9.9")  # 不存在
+    assert len(ud.history()["items"]) == 1
