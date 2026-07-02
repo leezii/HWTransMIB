@@ -125,3 +125,6 @@ QMenu {
 }
 QMenu::item { padding: 6px 24px; }
 QMenu::item:selected { background-color: #dbeafe; }
+
+/* OID 构造对话框:错误预览文本红色 */
+QTextEdit[error="true"] { color: #dc2626; }

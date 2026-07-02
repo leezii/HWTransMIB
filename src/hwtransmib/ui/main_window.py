@@ -44,6 +44,10 @@ def format_index(values: dict[str, str]) -> str:
     return "\n".join(f"{k} = {v}" for k, v in values.items())
 
 
+# 搜索命中维度 → 中文标签
+_DIM_LABEL = {"name": "名称", "oid": "OID", "description": "描述"}
+
+
 class MainWindow(QMainWindow):
     """主窗口。"""
 
@@ -194,6 +198,14 @@ class MainWindow(QMainWindow):
         self._hist_view.setHorizontalHeaderLabels(["时间", "OID", "节点", "索引"])
         self._hist_view.verticalHeader().setVisible(False)
         self._hist_view.setWordWrap(True)
+        # 收藏表行级交互
+        self._fav_view.cellDoubleClicked.connect(self._on_fav_double_click)
+        self._fav_view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self._fav_view.customContextMenuRequested.connect(self._on_fav_context_menu)
+        # 历史表行级交互
+        self._hist_view.cellDoubleClicked.connect(self._on_hist_double_click)
+        self._hist_view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self._hist_view.customContextMenuRequested.connect(self._on_hist_context_menu)
         self._tabs.addTab(self._fav_view, icon("star"), "收藏")
         self._tabs.addTab(self._hist_view, icon("history"), "历史")
         # 水平 splitter:属性面板 ↔ 收藏/历史 Tab,可拖动调节宽度
@@ -382,15 +394,16 @@ class MainWindow(QMainWindow):
             self._last_search_results = []
             return
         results = self._search_svc.search(query)
-        self._last_search_results = results
+        self._last_search_results = [r.node for r in results]
         self._search_results.clear()
-        for node in results:
-            item = QListWidgetItem(f"{node.name} ({node.oid})")
-            item.setIcon(icon("scalar" if node.is_constructible else "subtree"))
+        for r in results:
+            dims = " ".join(_DIM_LABEL[d] for d in r.matched)
+            item = QListWidgetItem(f"{r.node.name} ({r.node.oid}) [{dims}]")
+            item.setIcon(icon("scalar" if r.node.is_constructible else "subtree"))
             self._search_results.addItem(item)
         self._search_results.setVisible(len(results) > 0)
         if results:
-            self._select_node(results[0])
+            self._select_node(results[0].node)
 
     def _on_search_result_activated(self) -> None:
         """结果列表项被点击/激活:跳转到对应节点。"""
@@ -471,6 +484,89 @@ class MainWindow(QMainWindow):
         """复制文本到剪贴板。"""
         QApplication.clipboard().setText(text)
         self._status.setText(f"已复制: {text}")
+
+    def _on_fav_double_click(self, row: int, _col: int) -> None:
+        """收藏表双击 → 在树中定位展开选中该节点。"""
+        oid_item = self._fav_view.item(row, 1)
+        if oid_item is None or self._model is None:
+            return
+        oid = oid_item.text()
+        idx = self._model.index_from_oid(oid)
+        if idx.isValid():
+            node = self._model.node_from_index(idx)
+            if node:
+                self._select_node(node)
+
+    def _on_fav_context_menu(self, pos) -> None:
+        """收藏表右键:复制 OID / 取消收藏。"""
+        item = self._fav_view.itemAt(pos)
+        if item is None:
+            return
+        row = item.row()
+        oid_item = self._fav_view.item(row, 1)
+        if oid_item is None:
+            return
+        oid = oid_item.text()
+        menu = QMenu(self)
+        copy_act = QAction(icon("copy"), "复制 OID", self)
+        copy_act.triggered.connect(lambda: self._copy_text(oid))
+        menu.addAction(copy_act)
+        menu.addSeparator()
+        remove_act = QAction(icon("star-off"), "取消收藏", self)
+        remove_act.triggered.connect(lambda: self._remove_favorite_by_oid(oid))
+        menu.addAction(remove_act)
+        menu.exec(self._fav_view.viewport().mapToGlobal(pos))
+
+    def _remove_favorite_by_oid(self, oid: str) -> None:
+        """按 oid 删除收藏并刷新。"""
+        self._ud.remove_favorite(oid)
+        self._refresh_favorites()
+
+    def _on_hist_double_click(self, row: int, _col: int) -> None:
+        """历史表双击 → 复制该项 OID。"""
+        oid_item = self._hist_view.item(row, 1)
+        if oid_item is None:
+            return
+        self._copy_text(oid_item.text())
+
+    def _on_hist_context_menu(self, pos) -> None:
+        """历史表右键:复制 OID / 跳转节点 / 删除。"""
+        item = self._hist_view.itemAt(pos)
+        if item is None:
+            return
+        row = item.row()
+        oid = self._hist_view.item(row, 1).text()
+        menu = QMenu(self)
+        copy_act = QAction(icon("copy"), "复制 OID", self)
+        copy_act.triggered.connect(lambda: self._copy_text(oid))
+        menu.addAction(copy_act)
+        # 跳转节点(树中找不到则禁用)
+        jump_act = QAction("跳转节点", self)
+        if self._model is not None and self._model.index_from_oid(oid).isValid():
+            jump_act.triggered.connect(lambda: self._jump_to_oid(oid))
+        else:
+            jump_act.setEnabled(False)
+        menu.addAction(jump_act)
+        menu.addSeparator()
+        del_act = QAction(icon("star-off"), "删除该项", self)
+        del_act.triggered.connect(lambda: self._remove_history_by_oid(oid))
+        menu.addAction(del_act)
+        menu.exec(self._hist_view.viewport().mapToGlobal(pos))
+
+    def _jump_to_oid(self, oid: str) -> None:
+        """在树中定位 oid 对应节点。"""
+        if self._model is None:
+            return
+        idx = self._model.index_from_oid(oid)
+        if idx.isValid():
+            node = self._model.node_from_index(idx)
+            if node:
+                self._select_node(node)
+
+    def _remove_history_by_oid(self, oid: str) -> None:
+        """按 oid 删除历史项并刷新。"""
+        self._ud.remove_history_entry(oid)
+        self._refresh_history()
 
     def _toggle_favorite(self, node: MibNode) -> None:
         """添加或移除收藏。"""

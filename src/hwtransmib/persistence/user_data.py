@@ -78,3 +78,9 @@ class UserData:
         items.insert(0, entry)
         items = items[: self._limit]
         self._history.write({"items": items})
+
+    def remove_history_entry(self, oid: str) -> None:
+        """删除指定 oid 的历史项(LRU 按 oid 去重,oid 唯一)。"""
+        data = self._history.read()
+        items = [e for e in data["items"] if e.get("oid") != oid]
+        self._history.write({"items": items})
