@@ -33,6 +33,10 @@ def _app_icon_path() -> str | None:
 def main() -> int:
     app = QApplication(sys.argv)
 
+    # 全局扁平浅色样式
+    from hwtransmib.ui.styles import apply_app_style
+    apply_app_style(app)
+
     # 应用图标(窗口标题栏 + 任务栏)
     from PySide6.QtGui import QIcon
     icon_path = _app_icon_path()
