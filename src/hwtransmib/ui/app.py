@@ -13,31 +13,7 @@ from PySide6.QtWidgets import QApplication
 from hwtransmib.persistence.user_data import UserData
 from hwtransmib.services.import_service import ImportService
 from hwtransmib.ui.main_window import MainWindow
-
-
-def _resource_dir(subpath: str) -> str | None:
-    """返回随包分发的资源目录(兼容源码与 PyInstaller 打包)。
-
-    PyInstaller onefile 模式:资源解压到 sys._MEIPASS,用它在临时目录定位。
-    源码运行:回退到 importlib.resources 定位安装路径。
-    """
-    import sys
-    meipass = getattr(sys, "_MEIPASS", None)
-    if meipass:
-        candidate = Path(meipass) / subpath
-        if candidate.is_dir():
-            return str(candidate)
-    try:
-        import importlib.resources
-        parts = subpath.split("/")
-        pkg = ".".join(parts[:-1])
-        name = parts[-1]
-        res = importlib.resources.files(pkg) / name
-        with importlib.resources.as_file(res) as p:
-            return str(p) if p.is_dir() else None
-    except Exception:
-        return None
-    return None
+from hwtransmib.ui.resources import resource_dir as _resource_dir
 
 
 def _standard_mibs_dir() -> str | None:
