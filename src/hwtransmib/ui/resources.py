@@ -4,8 +4,11 @@
 """
 from __future__ import annotations
 
+import logging
 import sys
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 
 def resource_dir(subpath: str) -> str | None:
@@ -28,5 +31,6 @@ def resource_dir(subpath: str) -> str | None:
         with importlib.resources.as_file(res) as p:
             return str(p) if p.is_dir() else None
     except Exception:
+        logger.debug("资源路径解析失败: %s", subpath, exc_info=True)
         return None
     return None

@@ -9,6 +9,7 @@
 """
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -41,6 +42,7 @@ from hwtransmib.ui.persistent_tree_view import PersistentTreeView
 from hwtransmib.ui.property_panel import PropertyPanel
 from hwtransmib.ui.search_box import SearchBox
 
+logger = logging.getLogger(__name__)
 
 # 搜索命中维度 → 中文标签
 _DIM_LABEL = {"name": "名称", "oid": "OID", "description": "描述"}
@@ -68,7 +70,7 @@ class MainWindow(QMainWindow):
             if icon_path:
                 self.setWindowIcon(QIcon(icon_path))
         except Exception:
-            pass
+            logger.debug("窗口图标加载失败", exc_info=True)
         self._import = import_service
         self._ud = user_data
         self._oid_svc: OidBuildService | None = None
