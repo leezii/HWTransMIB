@@ -23,6 +23,7 @@ class PropertyPanel(QWidget):
         layout.addWidget(self._title)
         # 属性表格(不含 DESCRIPTION,高度按内容自适应)
         self._table = QTableWidget(0, 2)
+        self._table.setAlternatingRowColors(True)
         self._table.setHorizontalHeaderLabels(["属性", "值"])
         self._table.horizontalHeader().setSectionResizeMode(
             QHeaderView.ResizeMode.Stretch
