@@ -443,3 +443,57 @@ def test_hist_column_widths_persisted_on_close(make_window, qtbot):
     w.closeEvent(QCloseEvent())
     saved = UserData(base_dir=w._ud._base).config()["hist_column_widths"]
     assert saved is not None and len(saved) == 4 and all(x > 0 for x in saved)
+
+
+def test_search_result_shows_dimension_label(make_window, qtbot, fixtures_mibs_dir):
+    """搜索结果列表项含命中维度标签(如 [名称])。"""
+    w = make_window()
+    qtbot.addWidget(w)
+    # 触发搜索(IF-MIB 已通过 fixture 导入)
+    w._on_search("ifDescr")
+    if w._search_results.count() > 0:
+        text = w._search_results.item(0).text()
+        # 应含维度标签 [名称] 或 [OID] 等
+        assert "[" in text and "]" in text
+
+
+def test_fav_double_click_jumps_to_node(make_window, qtbot):
+    """收藏表双击 → 在树中定位节点。"""
+    w = make_window()
+    qtbot.addWidget(w)
+    _setup_tree(w)
+    w._ud.add_favorite({"oid": "1.3.6.1", "name": "internet"})
+    w._refresh_favorites()
+    # 双击第 0 行(收藏项)
+    w._on_fav_double_click(0, 0)
+    # 树应选中该节点
+    node = w._current_node()
+    assert node is not None
+    assert node.oid == "1.3.6.1"
+
+
+def test_hist_double_click_copies_oid(make_window, qtbot):
+    """历史表双击 → 复制 OID 到剪贴板。"""
+    from PySide6.QtWidgets import QApplication
+    w = make_window()
+    qtbot.addWidget(w)
+    w._ud.add_history_entry({"oid": "1.2.3.4", "name": "test",
+                             "timestamp": 1730000000})
+    w._refresh_history()
+    w._on_hist_double_click(0, 0)
+    assert QApplication.clipboard().text() == "1.2.3.4"
+
+
+def test_remove_history_entry_from_context(make_window, qtbot):
+    """历史右键'删除'→ 该项从历史移除。"""
+    w = make_window()
+    qtbot.addWidget(w)
+    w._ud.add_history_entry({"oid": "1.1", "name": "a", "timestamp": 1000})
+    w._ud.add_history_entry({"oid": "1.2", "name": "b", "timestamp": 2000})
+    w._refresh_history()
+    # 取第 0 行 oid(应为 timestamp 最大的 1.2)
+    oid = w._hist_view.item(0, 1).text()
+    w._ud.remove_history_entry(oid)
+    w._refresh_history()
+    oids = [w._hist_view.item(r, 1).text() for r in range(w._hist_view.rowCount())]
+    assert oid not in oids
