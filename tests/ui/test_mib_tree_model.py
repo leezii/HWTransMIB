@@ -69,3 +69,27 @@ def test_reset_root():
     new_root = _tree()
     model.reset_root(new_root)  # 不应抛异常
     assert model.columnCount() == 2
+
+
+def test_tree_node_has_icon_decoration_role(qtbot):
+    """节点第 0 列的 DecorationRole 返回非空 QIcon(而非 None/Emoji)。"""
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QIcon
+    from hwtransmib.ui.mib_tree_model import MibTreeModel
+    root = MibNode("1", "iso", NodeType.SUBTREE)
+    model = MibTreeModel(root)
+    idx = model.index(0, 0)
+    decoration = model.data(idx, Qt.ItemDataRole.DecorationRole)
+    assert isinstance(decoration, QIcon)
+    assert not decoration.isNull()
+
+
+def test_tree_node_display_role_no_emoji(qtbot):
+    """节点第 0 列 DisplayRole 返回纯名称,不含 Emoji 字符。"""
+    from PySide6.QtCore import Qt
+    from hwtransmib.ui.mib_tree_model import MibTreeModel
+    root = MibNode("1", "iso", NodeType.SUBTREE)
+    model = MibTreeModel(root)
+    idx = model.index(0, 0)
+    text = model.data(idx, Qt.ItemDataRole.DisplayRole)
+    assert text == "iso"  # 纯名称,无 📁 前缀
