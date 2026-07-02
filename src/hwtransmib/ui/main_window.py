@@ -435,7 +435,6 @@ class MainWindow(QMainWindow):
             item = QListWidgetItem(f"{r.node.name} ({r.node.oid}) [{dims}]")
             item.setIcon(icon("scalar" if r.node.is_constructible else "subtree"))
             self._search_results.addItem(item)
-        self._search_results.setVisible(len(results) > 0)
         if results:
             self._select_node(results[0].node)
             self._search_results.setVisible(True)
