@@ -113,11 +113,11 @@ class MainWindow(QMainWindow):
         self._search_results.itemActivated.connect(
             lambda *_: self._on_search_result_activated()
         )
-        outer.addWidget(self._search_results)
-
-        # 节点图例栏
+        # 节点图例栏(在搜索结果之前:搜索展开时图例仍在顶部)
         self._legend_bar = self._build_legend()
         outer.addWidget(self._legend_bar)
+
+        outer.addWidget(self._search_results)
 
         # 上下分割:树 + 详情
         self._splitter = QSplitter(Qt.Orientation.Vertical)
@@ -202,7 +202,6 @@ class MainWindow(QMainWindow):
 
     def _build_legend(self) -> QWidget:
         """节点类型图例栏:6 种图标 + 文字说明。"""
-        from PySide6.QtWidgets import QLabel
         bar = QWidget()
         bar.setObjectName("legend-bar")
         layout = QHBoxLayout(bar)
@@ -254,7 +253,6 @@ class MainWindow(QMainWindow):
 
     def _build_empty_state(self) -> QWidget:
         """空状态引导:居中大按钮 + 提示文字。"""
-        from PySide6.QtWidgets import QLabel
         page = QWidget()
         layout = QVBoxLayout(page)
         layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
