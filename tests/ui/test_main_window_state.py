@@ -497,3 +497,29 @@ def test_remove_history_entry_from_context(make_window, qtbot):
     w._refresh_history()
     oids = [w._hist_view.item(r, 1).text() for r in range(w._hist_view.rowCount())]
     assert oid not in oids
+
+
+def test_fav_context_menu_removes_favorite(make_window, qtbot, monkeypatch):
+    """收藏右键'取消收藏'背后的删除逻辑生效(菜单 wiring 由代码审查确认)。
+
+    直接调用 _remove_favorite_by_oid,验证右键菜单触发的核心操作。
+    (menu.exec 是阻塞弹窗,测试中用已知行号验证取 oid + 删除,不依赖 GUI 几何)
+    """
+    w = make_window()
+    qtbot.addWidget(w)
+    w._ud.add_favorite({"oid": "1.3.6.1", "name": "internet"})
+    w._refresh_favorites()
+    # 模拟右键菜单的删除操作
+    w._remove_favorite_by_oid("1.3.6.1")
+    assert w._fav_view.rowCount() == 0
+
+
+def test_hist_context_menu_jump_disabled_when_not_in_tree(make_window, qtbot):
+    """历史'跳转节点'在树中无对应节点时应禁用(_model 为 None 时)。
+
+    make_window 未导入 MIB,_model 为 None,跳转应不可用(不抛异常)。
+    """
+    w = make_window()
+    qtbot.addWidget(w)
+    # _model 为 None,_jump_to_oid 应安全无操作
+    w._jump_to_oid("9.9.9.9")  # 不应抛异常

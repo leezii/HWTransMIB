@@ -503,7 +503,10 @@ class MainWindow(QMainWindow):
         if item is None:
             return
         row = item.row()
-        oid = self._fav_view.item(row, 1).text()
+        oid_item = self._fav_view.item(row, 1)
+        if oid_item is None:
+            return
+        oid = oid_item.text()
         menu = QMenu(self)
         copy_act = QAction(icon("copy"), "复制 OID", self)
         copy_act.triggered.connect(lambda: self._copy_text(oid))
