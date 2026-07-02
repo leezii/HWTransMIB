@@ -50,10 +50,10 @@ src/hwtransmib/ui/
 ├── icons.py               ← 新增:加载/缓存 SVG + icon(name) -> QIcon
 ├── resources/
 │   ├── styles.qss         ← 新增:全局扁平浅色样式表
-│   └── icons/             ← 新增目录:14 个 SVG 图标
+│   └── icons/             ← 新增目录:16 个 SVG 图标
 │       ├── module.svg  subtree.svg  scalar.svg  table.svg  row.svg  column.svg
-│       ├── import.svg  detail.svg  search.svg  copy.svg
-│       ├── star.svg   history.svg  star-off.svg  close.svg
+│       ├── import.svg  detail.svg  build.svg  copy.svg  copy-name.svg
+│       ├── star.svg  star-off.svg  history.svg  close.svg
 └── (现有 app.py / main_window.py / mib_tree_model.py / property_panel.py 改动)
 ```
 
@@ -116,7 +116,7 @@ def icon(name: str) -> QIcon:
 
 **文件位置**:`resources/icons/*.svg`(随包打包)
 
-**所需图标清单(共 14 个)**,按用途分两组:
+**所需图标清单(共 16 个)**,按用途分两组:
 
 **树节点类型图标(6 个)** —— 替换 `mib_tree_model.py` 的 Emoji 映射:
 
@@ -129,14 +129,16 @@ def icon(name: str) -> QIcon:
 | `row` | 🔴 | 表行 |
 | `column` | 🟢 | 表列(可构造) |
 
-**工具栏/按钮/Tab/菜单图标(8 个)** —— 替换按钮和菜单文字里的 Emoji:
+**工具栏/按钮/Tab/菜单图标(10 个)** —— 替换按钮和菜单文字里的 Emoji:
 
 | 图标名 | 替换的 Emoji | 使用点 |
 |---|---|---|
 | `import` | 📂 | 导入 MIB 按钮 |
 | `detail` | 📋 | 详情按钮 |
-| `search` | 🔍 | 搜索框 placeholder |
-| `copy` | 📋 | 复制 OID 按钮 / 右键菜单 |
+| `search` | 🔍 | 搜索框 placeholder(仅记录,实际不加内嵌图标) |
+| `build` | 🔧 | 右键菜单"构造 OID" |
+| `copy` | 📋 | 复制 OID 按钮 / 右键菜单"复制 OID" |
+| `copy-name` | 📝 | 右键菜单"复制名称" |
 | `star` | ★ | 收藏 Tab / 收藏菜单项 |
 | `star-off` | ✕ | 取消收藏菜单项 |
 | `history` | 🕑 | 历史 Tab |
