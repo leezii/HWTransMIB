@@ -5,7 +5,7 @@
 """
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QApplication, QCompleter, QDialog, QFormLayout, QHBoxLayout, QLabel,
     QLineEdit, QMessageBox, QPushButton, QTextEdit, QVBoxLayout, QWidget,
@@ -62,10 +62,10 @@ class OidBuilderDialog(QDialog):
         layout.addWidget(self._preview)
 
         btn_row = QHBoxLayout()
-        copy_btn = QPushButton("复制 OID")
-        copy_btn.setIcon(icon("copy"))
-        copy_btn.clicked.connect(self._copy)
-        btn_row.addWidget(copy_btn)
+        self._copy_btn = QPushButton("复制 OID")
+        self._copy_btn.setIcon(icon("copy"))
+        self._copy_btn.clicked.connect(self._copy)
+        btn_row.addWidget(self._copy_btn)
         cancel_btn = QPushButton("关闭")
         cancel_btn.clicked.connect(self.reject)
         btn_row.addWidget(cancel_btn)
@@ -156,19 +156,33 @@ class OidBuilderDialog(QDialog):
         errors = self._service.validate(self._node, values)
         if errors:
             self._preview.setPlainText("⚠ " + "; ".join(errors))
-            return
-        try:
-            oid = self._service.build(self._node, values)
-            self._preview.setPlainText(oid)
-        except OidBuildError as exc:
-            self._preview.setPlainText("⚠ " + str(exc))
+            self._preview.setProperty("error", True)
+        else:
+            try:
+                oid = self._service.build(self._node, values)
+                self._preview.setPlainText(oid)
+                self._preview.setProperty("error", False)
+            except OidBuildError as exc:
+                self._preview.setPlainText("⚠ " + str(exc))
+                self._preview.setProperty("error", True)
+        # 动态属性变化后需通知 QSS 重新求值
+        self._preview.style().unpolish(self._preview)
+        self._preview.style().polish(self._preview)
 
     def _copy(self) -> None:
-        """复制 OID 到剪贴板,并记录历史。"""
+        """复制 OID 到剪贴板,并记录历史。按钮闪烁反馈。"""
         errors = self._service.validate(self._node, self._values())
         if errors:
             QMessageBox.warning(self, "无法复制", "; ".join(errors))
             return
         oid = self._service.build_and_record(self._node, self._values())
         QApplication.clipboard().setText(oid)
-        QMessageBox.information(self, "已复制", oid)
+        # 按钮闪烁反馈(替代弹窗)
+        self._copy_btn.setText("✓ 已复制")
+        self._copy_btn.setEnabled(False)
+        QTimer.singleShot(2000, self._restore_copy_btn)
+
+    def _restore_copy_btn(self) -> None:
+        """恢复复制按钮文字和可用状态。"""
+        self._copy_btn.setText("复制 OID")
+        self._copy_btn.setEnabled(True)

@@ -164,3 +164,39 @@ def test_string_column_empty_when_no_template(qtbot, fixtures_mibs_dir, tmp_path
     dlg = OidBuilderDialog(node, svc, templates=store)
     qtbot.addWidget(dlg)
     assert dlg._inputs["ipNetToMediaNetAddress"].text() == ""
+
+
+def test_copy_success_flashes_button(qtbot, setup):
+    """复制成功后按钮文字变'✓ 已复制',且按钮禁用。"""
+    svc, root = setup
+    node = root.find("1.3.6.1.2.1.2.2.1.2")  # ifDescr COLUMN
+    dlg = OidBuilderDialog(node, svc)
+    qtbot.addWidget(dlg)
+    dlg.set_index_value("ifIndex", "7")
+    dlg._copy()
+    assert dlg._copy_btn.text() == "✓ 已复制"
+    assert not dlg._copy_btn.isEnabled()
+    # 恢复后按钮复原
+    dlg._restore_copy_btn()
+    assert dlg._copy_btn.text() == "复制 OID"
+    assert dlg._copy_btn.isEnabled()
+
+
+def test_preview_error_property(qtbot, setup):
+    """错误时预览区 error 属性为 True。"""
+    svc, root = setup
+    node = root.find("1.3.6.1.2.1.2.2.1.2")  # ifDescr COLUMN
+    dlg = OidBuilderDialog(node, svc)
+    qtbot.addWidget(dlg)
+    # 不填索引 → 校验错误
+    dlg.set_index_value("ifIndex", "")
+    assert dlg._preview.property("error") is True
+
+
+def test_preview_ok_no_error_property(qtbot, setup):
+    """正常 OID 时预览区 error 属性为 False。"""
+    svc, root = setup
+    node = root.find("1.3.6.1.2.1.2.1")  # ifNumber 标量
+    dlg = OidBuilderDialog(node, svc)
+    qtbot.addWidget(dlg)
+    assert dlg._preview.property("error") is False
