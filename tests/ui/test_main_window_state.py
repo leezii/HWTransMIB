@@ -523,3 +523,15 @@ def test_hist_context_menu_jump_disabled_when_not_in_tree(make_window, qtbot):
     qtbot.addWidget(w)
     # _model 为 None,_jump_to_oid 应安全无操作
     w._jump_to_oid("9.9.9.9")  # 不应抛异常
+
+
+def test_legend_bar_exists(make_window, qtbot):
+    """图例栏存在,含 6 个图例项(模块/子树/标量/表/行/列)。"""
+    w = make_window()
+    qtbot.addWidget(w)
+    assert hasattr(w, "_legend_bar")
+    assert w._legend_bar is not None
+    labels = w._legend_bar.findChildren(type(w._status))  # QLabel 子对象
+    texts = [lbl.text() for lbl in labels if lbl.text()]
+    for expected in ["模块", "子树", "标量", "表", "行", "列"]:
+        assert expected in texts, f"图例缺少 {expected}: {texts}"

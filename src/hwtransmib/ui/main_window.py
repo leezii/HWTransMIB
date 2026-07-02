@@ -47,6 +47,12 @@ def format_index(values: dict[str, str]) -> str:
 # 搜索命中维度 → 中文标签
 _DIM_LABEL = {"name": "名称", "oid": "OID", "description": "描述"}
 
+# 节点图例:图标名 + 文字
+_LEGEND_ITEMS = [
+    ("module", "模块"), ("subtree", "子树"), ("scalar", "标量"),
+    ("table", "表"), ("row", "行"), ("column", "列"),
+]
+
 
 class MainWindow(QMainWindow):
     """主窗口。"""
@@ -105,6 +111,10 @@ class MainWindow(QMainWindow):
             lambda *_: self._on_search_result_activated()
         )
         outer.addWidget(self._search_results)
+
+        # 节点图例栏
+        self._legend_bar = self._build_legend()
+        outer.addWidget(self._legend_bar)
 
         # 上下分割:树 + 详情
         self._splitter = QSplitter(Qt.Orientation.Vertical)
@@ -179,6 +189,23 @@ class MainWindow(QMainWindow):
                 f"已重载 {len(report.loaded_modules)} 个 MIB · "
                 f"{report.node_count} 节点"
             )
+
+    def _build_legend(self) -> QWidget:
+        """节点类型图例栏:6 种图标 + 文字说明。"""
+        from PySide6.QtWidgets import QLabel
+        bar = QWidget()
+        bar.setObjectName("legend-bar")
+        layout = QHBoxLayout(bar)
+        layout.setContentsMargins(8, 4, 8, 4)
+        layout.setSpacing(12)
+        for name, text in _LEGEND_ITEMS:
+            icon_lbl = QLabel()
+            icon_lbl.setPixmap(icon(name).pixmap(14, 14))
+            text_lbl = QLabel(text)
+            layout.addWidget(icon_lbl)
+            layout.addWidget(text_lbl)
+        layout.addStretch()
+        return bar
 
     def _build_detail(self) -> QWidget:
         """构建详情区:左属性面板 + 右收藏/历史 Tab,中间可拖动分隔。"""
