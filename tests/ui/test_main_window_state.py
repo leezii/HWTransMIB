@@ -4,7 +4,8 @@ import pytest
 from hwtransmib.kernel.model import MibNode, NodeType
 from hwtransmib.persistence.user_data import UserData
 from hwtransmib.services.import_service import ImportService
-from hwtransmib.ui.main_window import MainWindow, format_index
+from hwtransmib.ui.detail_panels import format_index
+from hwtransmib.ui.main_window import MainWindow
 
 
 @pytest.fixture
@@ -459,13 +460,14 @@ def test_search_result_shows_dimension_label(make_window, qtbot, fixtures_mibs_d
 
 def test_fav_double_click_jumps_to_node(make_window, qtbot):
     """收藏表双击 → 在树中定位节点。"""
+    from hwtransmib.ui.detail_panels import on_fav_double_click
     w = make_window()
     qtbot.addWidget(w)
     _setup_tree(w)
     w._ud.add_favorite({"oid": "1.3.6.1", "name": "internet"})
     w._refresh_favorites()
     # 双击第 0 行(收藏项)
-    w._on_fav_double_click(0, 0)
+    on_fav_double_click(w._fav_view, 0, w._model, w._select_node)
     # 树应选中该节点
     node = w._current_node()
     assert node is not None
@@ -480,7 +482,8 @@ def test_hist_double_click_copies_oid(make_window, qtbot):
     w._ud.add_history_entry({"oid": "1.2.3.4", "name": "test",
                              "timestamp": 1730000000})
     w._refresh_history()
-    w._on_hist_double_click(0, 0)
+    from hwtransmib.ui.detail_panels import on_hist_double_click
+    on_hist_double_click(w._hist_view, 0, w._copy_text)
     assert QApplication.clipboard().text() == "1.2.3.4"
 
 
@@ -509,8 +512,9 @@ def test_fav_context_menu_removes_favorite(make_window, qtbot, monkeypatch):
     qtbot.addWidget(w)
     w._ud.add_favorite({"oid": "1.3.6.1", "name": "internet"})
     w._refresh_favorites()
-    # 模拟右键菜单的删除操作
-    w._remove_favorite_by_oid("1.3.6.1")
+    # 模拟右键菜单的删除操作(原 _remove_favorite_by_oid 的等价逻辑)
+    w._ud.remove_favorite("1.3.6.1")
+    w._refresh_favorites()
     assert w._fav_view.rowCount() == 0
 
 
