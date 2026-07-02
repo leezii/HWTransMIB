@@ -89,3 +89,33 @@ def test_table_shows_child_row_index(qtbot):
     # 标注来源行
     assert any("索引构成" in l and "ifEntry" in l for l in labels)
     assert "索引列 1" in labels
+
+
+def test_description_not_in_table(qtbot):
+    """DESCRIPTION 不再出现在属性表格的行中。"""
+    panel = PropertyPanel()
+    qtbot.addWidget(panel)
+    node = MibNode("1.3.6.1.2.1.1.1", "sysDescr", NodeType.SCALAR,
+                   description="A textual description of the entity.")
+    panel.show_node(node)
+    labels = [panel._table.item(r, 0).text() for r in range(panel._table.rowCount())]
+    assert "DESCRIPTION" not in labels
+
+
+def test_description_in_text_area(qtbot):
+    """DESCRIPTION 内容出现在独立文本区。"""
+    panel = PropertyPanel()
+    qtbot.addWidget(panel)
+    desc = "A textual description of the entity."
+    node = MibNode("1.3.6.1.2.1.1.1", "sysDescr", NodeType.SCALAR, description=desc)
+    panel.show_node(node)
+    assert desc in panel._desc_view.toPlainText()
+
+
+def test_description_empty_when_none(qtbot):
+    """无 description 时文本区为空。"""
+    panel = PropertyPanel()
+    qtbot.addWidget(panel)
+    node = MibNode("1.3.6.1.2.1.1.1", "sysDescr", NodeType.SCALAR)
+    panel.show_node(node)
+    assert panel._desc_view.toPlainText() == ""
