@@ -1,30 +1,30 @@
-/* HWTransMIB 全局扁平浅色样式表 */
+/* HWTransMIB 全局样式表(变量化,配色由 theme-*.json 注入) */
 
 QWidget {
-    background-color: #f8f9fa;
-    color: #1f2937;
+    background-color: @bg;
+    color: @text;
     font-size: 13px;
 }
 
 QPushButton {
-    background-color: #2563eb;
-    color: #ffffff;
+    background-color: @primary;
+    color: @surface;
     border: none;
     border-radius: 4px;
     padding: 6px 14px;
 }
-QPushButton:hover { background-color: #1d4ed8; }
-QPushButton:pressed { background-color: #1e40af; }
-QPushButton:disabled { background-color: #9ca3af; }
+QPushButton:hover { background-color: @primary-hover; }
+QPushButton:pressed { background-color: @primary-pressed; }
+QPushButton:disabled { background-color: @muted-fill; }
 
 QLineEdit, QPlainTextEdit, QTextEdit, QSpinBox {
-    background-color: #ffffff;
-    border: 1px solid #d1d5db;
+    background-color: @surface;
+    border: 1px solid @border;
     border-radius: 4px;
     padding: 4px 6px;
 }
 QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus {
-    border: 1px solid #2563eb;
+    border: 1px solid @primary;
 }
 
 QPlainTextEdit {
@@ -32,66 +32,66 @@ QPlainTextEdit {
 }
 
 QTreeView, QTreeWidget {
-    background-color: #ffffff;
-    alternate-background-color: #f4f5f7;
-    border: 1px solid #d1d5db;
+    background-color: @surface;
+    alternate-background-color: @zebra;
+    border: 1px solid @border;
     border-radius: 4px;
 }
 QTreeView::item { padding: 4px 2px; }
 QTreeView::item:selected {
-    background-color: #dbeafe;
-    color: #1f2937;
+    background-color: @selected;
+    color: @text;
 }
 
 QTableWidget {
-    background-color: #ffffff;
-    alternate-background-color: #f4f5f7;
-    gridline-color: #e5e7eb;
-    border: 1px solid #d1d5db;
+    background-color: @surface;
+    alternate-background-color: @zebra;
+    gridline-color: @gridline;
+    border: 1px solid @border;
     border-radius: 4px;
 }
 QTableWidget::item { padding: 4px 6px; }
 QTableWidget::item:selected {
-    background-color: #dbeafe;
-    color: #1f2937;
+    background-color: @selected;
+    color: @text;
 }
 
 QHeaderView::section {
-    background-color: #f3f4f6;
+    background-color: @header-bg;
     padding: 6px 8px;
     border: none;
-    border-right: 1px solid #e5e7eb;
-    border-bottom: 1px solid #e5e7eb;
+    border-right: 1px solid @gridline;
+    border-bottom: 1px solid @gridline;
     font-weight: bold;
 }
 
 QSplitter::handle {
-    background-color: #d1d5db;
+    background-color: @border;
 }
 QSplitter::handle:horizontal { width: 2px; }
 QSplitter::handle:vertical { height: 2px; }
-QSplitter::handle:hover { background-color: #9ca3af; }
+QSplitter::handle:hover { background-color: @muted-fill; }
 
 QTabWidget::pane {
-    border: 1px solid #d1d5db;
+    border: 1px solid @border;
     border-radius: 4px;
 }
 QTabBar::tab {
     padding: 6px 12px;
     margin-right: 2px;
-    border: 1px solid #d1d5db;
+    border: 1px solid @border;
     border-bottom: none;
     border-top-left-radius: 4px;
     border-top-right-radius: 4px;
-    background-color: #f3f4f6;
+    background-color: @header-bg;
 }
 QTabBar::tab:selected {
-    background-color: #ffffff;
-    border-bottom: 2px solid #2563eb;
+    background-color: @surface;
+    border-bottom: 2px solid @primary;
 }
 
 QGroupBox {
-    border: 1px solid #e5e7eb;
+    border: 1px solid @gridline;
     border-radius: 4px;
     margin-top: 10px;
     padding-top: 8px;
@@ -104,27 +104,30 @@ QGroupBox::title {
 }
 
 QStatusBar {
-    border-top: 1px solid #d1d5db;
-    background-color: #f8f9fa;
+    border-top: 1px solid @border;
+    background-color: @bg;
 }
 
 QListWidget {
-    background-color: #ffffff;
-    border: 1px solid #d1d5db;
+    background-color: @surface;
+    border: 1px solid @border;
     border-radius: 4px;
 }
 QListWidget::item { padding: 4px 6px; }
 QListWidget::item:selected {
-    background-color: #dbeafe;
-    color: #1f2937;
+    background-color: @selected;
+    color: @text;
 }
 
 QMenu {
-    background-color: #ffffff;
-    border: 1px solid #d1d5db;
+    background-color: @surface;
+    border: 1px solid @border;
 }
 QMenu::item { padding: 6px 24px; }
-QMenu::item:selected { background-color: #dbeafe; }
+QMenu::item:selected { background-color: @selected; }
 
 /* OID 构造对话框:错误预览文本红色 */
-QTextEdit[error="true"] { color: #dc2626; }
+QTextEdit[error="true"] { color: @error; }
+
+/* 节点图例栏(Task 3 用) */
+#legend-bar { background-color: @header-bg; border-bottom: 1px solid @gridline; }
