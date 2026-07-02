@@ -585,3 +585,20 @@ def test_tree_refactor_unchanged(make_window, qtbot):
     w = make_window()
     qtbot.addWidget(w)
     assert isinstance(w._tree, PersistentTreeView)
+
+
+def test_search_no_result_shows_hint(make_window, qtbot):
+    """搜索无结果时,列表可见且含'未找到匹配节点'提示。"""
+    w = make_window()
+    qtbot.addWidget(w)
+    # 模拟有 service 但返回空结果
+    class FakeSvc:
+        def search(self, q, limit=100):
+            return []
+    w._search_svc = FakeSvc()
+    w.show()
+    w._on_search("zzzznotfound")
+    assert w._search_results.isVisible()
+    texts = [w._search_results.item(r).text()
+             for r in range(w._search_results.count())]
+    assert "未找到匹配节点" in texts

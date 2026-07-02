@@ -438,6 +438,12 @@ class MainWindow(QMainWindow):
         self._search_results.setVisible(len(results) > 0)
         if results:
             self._select_node(results[0].node)
+            self._search_results.setVisible(True)
+        else:
+            hint = QListWidgetItem("未找到匹配节点")
+            hint.setFlags(hint.flags() & ~Qt.ItemFlag.ItemIsEnabled)
+            self._search_results.addItem(hint)
+            self._search_results.setVisible(True)
 
     def _on_search_result_activated(self) -> None:
         """结果列表项被点击/激活:跳转到对应节点。"""
