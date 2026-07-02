@@ -1,0 +1,15 @@
+{
+  "bg": "#1e1e2e",
+  "surface": "#2a2a3e",
+  "zebra": "#252535",
+  "primary": "#7aa2f7",
+  "primary-hover": "#6b91f0",
+  "primary-pressed": "#5a7de0",
+  "text": "#cdd6f4",
+  "border": "#45475a",
+  "gridline": "#313244",
+  "header-bg": "#313244",
+  "selected": "#3b4252",
+  "muted-fill": "#585b70",
+  "error": "#f38ba8"
+}

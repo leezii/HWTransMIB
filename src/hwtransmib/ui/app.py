@@ -33,9 +33,11 @@ def _app_icon_path() -> str | None:
 def main() -> int:
     app = QApplication(sys.argv)
 
-    # 全局扁平浅色样式
+    # 全局样式(跟随系统深浅)
     from hwtransmib.ui.styles import apply_app_style
     apply_app_style(app)
+    # 系统切换深浅模式时实时重应用 QSS
+    app.styleHints().colorSchemeChanged.connect(lambda _: apply_app_style(app))
 
     # 应用图标(窗口标题栏 + 任务栏)
     from PySide6.QtGui import QIcon

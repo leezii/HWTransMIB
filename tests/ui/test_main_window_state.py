@@ -523,3 +523,61 @@ def test_hist_context_menu_jump_disabled_when_not_in_tree(make_window, qtbot):
     qtbot.addWidget(w)
     # _model 为 None,_jump_to_oid 应安全无操作
     w._jump_to_oid("9.9.9.9")  # 不应抛异常
+
+
+def test_legend_bar_exists(make_window, qtbot):
+    """图例栏存在,含 6 个图例项(模块/子树/标量/表/行/列)。"""
+    w = make_window()
+    qtbot.addWidget(w)
+    assert hasattr(w, "_legend_bar")
+    assert w._legend_bar is not None
+    labels = w._legend_bar.findChildren(type(w._status))  # QLabel 子对象
+    texts = [lbl.text() for lbl in labels if lbl.text()]
+    for expected in ["模块", "子树", "标量", "表", "行", "列"]:
+        assert expected in texts, f"图例缺少 {expected}: {texts}"
+
+
+def test_shortcuts_exist(make_window, qtbot):
+    """三个快捷键已注册(导入/搜索/详情)。"""
+    from PySide6.QtGui import QShortcut
+    w = make_window()
+    qtbot.addWidget(w)
+    shortcuts = w.findChildren(QShortcut)
+    assert len(shortcuts) >= 3
+
+
+def test_toggle_detail_shortcut_flips_button(make_window, qtbot):
+    """详情快捷键 wrapper 切换按钮 checked 状态。"""
+    w = make_window()
+    qtbot.addWidget(w)
+    initial = w._detail_btn.isChecked()
+    w._toggle_detail_shortcut()
+    assert w._detail_btn.isChecked() == (not initial)
+
+
+def test_empty_state_shown_when_no_mib(make_window, qtbot):
+    """未导入 MIB 时,树 stack 显示空状态页(index 0)。"""
+    w = make_window()
+    qtbot.addWidget(w)
+    assert w._tree_stack.currentIndex() == 0
+
+
+def test_empty_state_hidden_after_import(make_window, qtbot, fixtures_mibs_dir):
+    """导入 MIB 后,树 stack 切换到树页(index 1)。"""
+    from hwtransmib.ui.mib_tree_model import MibTreeModel
+    w = make_window()
+    qtbot.addWidget(w)
+    w._import.import_files([str(fixtures_mibs_dir / "IF-MIB")])
+    root = w._import.get_root()
+    w._model = MibTreeModel(root)
+    w._tree.setModel(w._model)
+    w._show_tree_page()
+    assert w._tree_stack.currentIndex() == 1
+
+
+def test_tree_refactor_unchanged(make_window, qtbot):
+    """空状态改造后,self._tree 仍指向 PersistentTreeView(引用不变)。"""
+    from hwtransmib.ui.persistent_tree_view import PersistentTreeView
+    w = make_window()
+    qtbot.addWidget(w)
+    assert isinstance(w._tree, PersistentTreeView)

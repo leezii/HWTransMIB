@@ -12,12 +12,12 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QAction, QClipboard
+from PySide6.QtGui import QAction, QClipboard, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication, QDialog, QFileDialog, QGroupBox, QHBoxLayout, QLabel,
     QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox,
-    QPushButton, QSplitter, QTableWidget, QTableWidgetItem, QTabWidget,
-    QTreeView, QVBoxLayout, QWidget,
+    QPushButton, QSplitter, QStackedWidget, QTableWidget, QTableWidgetItem,
+    QTabWidget, QTreeView, QVBoxLayout, QWidget,
 )
 
 from hwtransmib.kernel.model import MibNode, NodeType
@@ -46,6 +46,12 @@ def format_index(values: dict[str, str]) -> str:
 
 # 搜索命中维度 → 中文标签
 _DIM_LABEL = {"name": "名称", "oid": "OID", "description": "描述"}
+
+# 节点图例:图标名 + 文字
+_LEGEND_ITEMS = [
+    ("module", "模块"), ("subtree", "子树"), ("scalar", "标量"),
+    ("table", "表"), ("row", "行"), ("column", "列"),
+]
 
 
 class MainWindow(QMainWindow):
@@ -94,6 +100,9 @@ class MainWindow(QMainWindow):
         toolbar.addWidget(self._detail_btn)
         outer.addLayout(toolbar)
 
+        # 键盘快捷键
+        self._setup_shortcuts()
+
         # 搜索结果列表(工具栏下方,默认隐藏)
         self._search_results = QListWidget()
         self._search_results.setMaximumHeight(160)
@@ -104,6 +113,10 @@ class MainWindow(QMainWindow):
         self._search_results.itemActivated.connect(
             lambda *_: self._on_search_result_activated()
         )
+        # 节点图例栏(在搜索结果之前:搜索展开时图例仍在顶部)
+        self._legend_bar = self._build_legend()
+        outer.addWidget(self._legend_bar)
+
         outer.addWidget(self._search_results)
 
         # 上下分割:树 + 详情
@@ -117,7 +130,13 @@ class MainWindow(QMainWindow):
         self._tree.clicked.connect(self._on_select_node)
         self._tree.doubleClicked.connect(self._on_activate_node)
         self._connect_tree_signals()
-        self._splitter.addWidget(self._tree)
+        # 树区:空状态(page 0)+ 树(page 1),用 QStackedWidget 切换
+        self._tree_stack = QStackedWidget()
+        self._empty_state = self._build_empty_state()
+        self._tree_stack.addWidget(self._empty_state)   # index 0
+        self._tree_stack.addWidget(self._tree)          # index 1
+        self._tree_stack.setCurrentIndex(0)             # 默认空状态
+        self._splitter.addWidget(self._tree_stack)
 
         self._detail = self._build_detail()
         self._splitter.addWidget(self._detail)
@@ -161,6 +180,7 @@ class MainWindow(QMainWindow):
             root = self._import.get_root()
             self._model = MibTreeModel(root)
             self._tree.setModel(self._model)
+            self._show_tree_page()
             self._restore_expanded_state()
             self._apply_column_widths()
             self._apply_detail_split()
@@ -179,6 +199,22 @@ class MainWindow(QMainWindow):
                 f"已重载 {len(report.loaded_modules)} 个 MIB · "
                 f"{report.node_count} 节点"
             )
+
+    def _build_legend(self) -> QWidget:
+        """节点类型图例栏:6 种图标 + 文字说明。"""
+        bar = QWidget()
+        bar.setObjectName("legend-bar")
+        layout = QHBoxLayout(bar)
+        layout.setContentsMargins(8, 4, 8, 4)
+        layout.setSpacing(12)
+        for name, text in _LEGEND_ITEMS:
+            icon_lbl = QLabel()
+            icon_lbl.setPixmap(icon(name).pixmap(14, 14))
+            text_lbl = QLabel(text)
+            layout.addWidget(icon_lbl)
+            layout.addWidget(text_lbl)
+        layout.addStretch()
+        return bar
 
     def _build_detail(self) -> QWidget:
         """构建详情区:左属性面板 + 右收藏/历史 Tab,中间可拖动分隔。"""
@@ -215,8 +251,40 @@ class MainWindow(QMainWindow):
         box_layout.addWidget(self._detail_splitter)
         return box
 
+    def _build_empty_state(self) -> QWidget:
+        """空状态引导:居中大按钮 + 提示文字。"""
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        icon_lbl = QLabel()
+        icon_lbl.setPixmap(icon("import").pixmap(48, 48))
+        icon_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        btn = QPushButton("导入 MIB")
+        btn.setIcon(icon("import"))
+        btn.clicked.connect(self._on_import)
+        hint = QLabel("点击按钮或按 Ctrl/Cmd+O 选择 MIB 文件")
+        hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(icon_lbl)
+        layout.addWidget(btn)
+        layout.addWidget(hint)
+        return page
+
+    def _show_tree_page(self) -> None:
+        """切换树区到树页(导入成功后调用)。"""
+        self._tree_stack.setCurrentIndex(1)
+
     def _toggle_detail(self, visible: bool) -> None:
         self._detail.setVisible(visible)
+
+    def _setup_shortcuts(self) -> None:
+        """注册全局快捷键:导入/搜索/详情。"""
+        QShortcut(QKeySequence.StandardKey.Open, self, self._on_import)
+        QShortcut(QKeySequence.StandardKey.Find, self, self._search.setFocus)
+        QShortcut(QKeySequence("Ctrl+D"), self, self._toggle_detail_shortcut)
+
+    def _toggle_detail_shortcut(self) -> None:
+        """快捷键切换详情区(通过按钮 toggled 信号,复用现有逻辑)。"""
+        self._detail_btn.setChecked(not self._detail_btn.isChecked())
 
     def _connect_tree_signals(self) -> None:
         """绑定树的展开/折叠信号,实时维护展开 OID 集合。"""
@@ -339,6 +407,7 @@ class MainWindow(QMainWindow):
         root = self._import.get_root()
         self._model = MibTreeModel(root)
         self._tree.setModel(self._model)
+        self._show_tree_page()
         self._restore_expanded_state()
         self._apply_column_widths()
         self._apply_detail_split()
