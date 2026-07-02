@@ -18,6 +18,7 @@ from pathlib import Path
 from pysmi.codegen.pysnmp import PySnmpCodeGen
 from pysmi.compiler import MibCompiler
 from pysmi.parser.smi import parserFactory
+from pysmi.reader.callback import CallbackReader
 from pysmi.reader.localfile import FileReader
 from pysmi.searcher.stub import StubSearcher
 from pysmi.writer.pyfile import PyFileWriter
@@ -61,10 +62,19 @@ class MibParser:
     """封装 PySnmp 的 MIB 加载与查询。
 
     extra_sources: MIB 文件搜索目录(用户私有 MIB 目录)。
+    user_contents: 模块名 -> 文件内容的映射,用于显式导入的 MIB。这些模块
+        通过 CallbackReader 按模块名直接提供内容,绕开 FileReader 的文件名
+        匹配(厂商 MIB 文件名常与其 DEFINITIONS 模块名不一致)。依赖与未在
+        此映射中的模块仍走 FileReader 兜底。
     """
 
-    def __init__(self, extra_sources: list[str] | None = None) -> None:
+    def __init__(
+        self,
+        extra_sources: list[str] | None = None,
+        user_contents: dict[str, str] | None = None,
+    ) -> None:
         self._sources = list(extra_sources or [])
+        self._user_contents = dict(user_contents or {})
         self._builder = builder.MibBuilder()
         compiler.add_mib_compiler(self._builder)
         self._view: view.MibViewController | None = None
@@ -103,19 +113,31 @@ class MibParser:
                             result: ParseResult) -> None:
         """用 PySMI MibCompiler 编译纯文本 MIB(标准 + 私有)到输出目录。
 
-        把内置标准 MIB 纯文本目录 + 用户目录都作为 FileReader source,
-        让编译器统一编译,私有 MIB 的标准依赖(SNMPv2-SMI 等)能被解析。
-        避开 PyFileBorrower 的 EXTENSION_SUFFIXES 只找 .so 的缺陷。
+        显式导入的 MIB 通过 CallbackReader 按模块名直接提供内容,绕开
+        FileReader 的文件名匹配(厂商 MIB 文件名常与其 DEFINITIONS 模块名
+        不一致)。内置标准 MIB 目录 + 用户目录仍作为 FileReader source,
+        让编译器统一编译,私有 MIB 的标准依赖(SNMPv2-SMI 等)与同目录跨文件
+        依赖能被解析。避开 PyFileBorrower 的 EXTENSION_SUFFIXES 缺陷。
+
+        compiler 按 self._sources 顺序逐个尝试,故 CallbackReader 在前命中
+        显式文件,FileReader 兜底其余依赖。
         """
         out_dir = tempfile.mkdtemp(prefix="hwtransmib_compile_")
         self._compile_out = out_dir
 
         mc = MibCompiler(_RelaxedParser(), PySnmpCodeGen(), PyFileWriter(out_dir))
+        # 显式导入的 MIB: 按模块名提供内容(str),优先命中
+        if self._user_contents:
+            mc.add_sources(
+                CallbackReader(
+                    lambda mibname, ctx: ctx.get(mibname), self._user_contents
+                )
+            )
         # 内置标准 MIB 纯文本目录作依赖来源
         std_dir = _bundled_standard_mibs_dir()
         if Path(std_dir).is_dir():
             mc.add_sources(FileReader(std_dir))
-        # 用户私有 MIB 目录
+        # 用户私有 MIB 目录(同目录跨文件依赖、extra_sources 兜底)
         for src in self._sources:
             mc.add_sources(FileReader(src))
         # StubSearcher: 不依赖已编译缓存,全部重新编译

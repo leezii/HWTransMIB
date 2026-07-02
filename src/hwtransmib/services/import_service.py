@@ -1,6 +1,9 @@
 """导入编排服务:从文件路径解析 MIB,构建树,返回报告。
 
-MIB 文件名通常即模块名(IF-MIB → 模块 "IF-MIB")。
+模块名优先取自文件内 DEFINITIONS 子句(OPTIX-OID-MIB DEFINITIONS ::= BEGIN),
+而非文件名 —— 厂商 MIB 的文件名常与其声明的模块名不一致。提取出的模块名与
+文件内容一同传给 MibParser,由其通过 CallbackReader 按模块名直接提供内容,
+绕开 PySMI FileReader 的文件名匹配。
 文件所在目录加入 PySnmp 搜索路径,自动补依赖。
 """
 from __future__ import annotations
@@ -34,15 +37,23 @@ class ImportService:
         report = ImportReport()
         source_dirs: set[str] = set(self._sources)
         module_names: list[str] = []
+        # 模块名 -> 文件内容: 让 MibParser 通过 CallbackReader 按模块名直接
+        # 提供内容,绕开 PySMI FileReader 的文件名匹配(文件名常≠模块名)。
+        module_contents: dict[str, str] = {}
         for fp in file_paths:
             path = Path(fp)
             if not path.exists():
                 report.errors.append(f"文件不存在: {fp}")
                 continue
             source_dirs.add(str(path.parent))
-            module_names.append(self._module_name_of(path))
+            name, content = self._extract_module(path)
+            module_names.append(name)
+            if content is not None:
+                module_contents[name] = content
 
-        self._parser = MibParser(extra_sources=list(source_dirs))
+        self._parser = MibParser(
+            extra_sources=list(source_dirs), user_contents=module_contents
+        )
         result = self._parser.parse(module_names)
         report.loaded_modules = result.loaded_modules
         report.errors.extend(result.errors)
@@ -61,8 +72,34 @@ class ImportService:
             raise RuntimeError("尚未导入任何 MIB")
         return self._parser
 
-    def _module_name_of(self, path: Path) -> str:
-        """从文件名提取 MIB 模块名(去扩展名和版本后缀)。"""
+    def _extract_module(self, path: Path) -> tuple[str, str | None]:
+        """从文件内容提取 DEFINITIONS 模块名与内容。
+
+        优先匹配 `XXX DEFINITIONS ::= BEGIN` 子句(容忍前导注释与空白)。
+        提取失败时回退到文件名(去扩展名),并返回 None 内容(由 FileReader
+        兜底,行为不劣于改动前)。
+
+        返回 (module_name, content | None)。
+        """
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return self._name_from_filename(path), None
+
+        # SMIv2 模块头: 模块名(字母数字连字符) + DEFINITIONS ::= BEGIN
+        # 文件头常有块注释,故搜索前若干行而非仅首行。
+        m = re.search(
+            r"^\s*([A-Za-z0-9-]+)\s+DEFINITIONS\s*::=\s*BEGIN",
+            text,
+            flags=re.MULTILINE,
+        )
+        if m:
+            return m.group(1), text
+        return self._name_from_filename(path), None
+
+    @staticmethod
+    def _name_from_filename(path: Path) -> str:
+        """回退: 从文件名提取模块名(去扩展名)。"""
         name = path.name
         name = re.split(r"[.](txt|mib|my)$", name, flags=re.IGNORECASE)[0]
         return name
