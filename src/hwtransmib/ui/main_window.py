@@ -12,7 +12,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QAction, QClipboard
+from PySide6.QtGui import QAction, QClipboard, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication, QDialog, QFileDialog, QGroupBox, QHBoxLayout, QLabel,
     QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox,
@@ -99,6 +99,9 @@ class MainWindow(QMainWindow):
         toolbar.addWidget(self._search, 1)
         toolbar.addWidget(self._detail_btn)
         outer.addLayout(toolbar)
+
+        # 键盘快捷键
+        self._setup_shortcuts()
 
         # 搜索结果列表(工具栏下方,默认隐藏)
         self._search_results = QListWidget()
@@ -244,6 +247,16 @@ class MainWindow(QMainWindow):
 
     def _toggle_detail(self, visible: bool) -> None:
         self._detail.setVisible(visible)
+
+    def _setup_shortcuts(self) -> None:
+        """注册全局快捷键:导入/搜索/详情。"""
+        QShortcut(QKeySequence.StandardKey.Open, self, self._on_import)
+        QShortcut(QKeySequence.StandardKey.Find, self, self._search.setFocus)
+        QShortcut(QKeySequence("Ctrl+D"), self, self._toggle_detail_shortcut)
+
+    def _toggle_detail_shortcut(self) -> None:
+        """快捷键切换详情区(通过按钮 toggled 信号,复用现有逻辑)。"""
+        self._detail_btn.setChecked(not self._detail_btn.isChecked())
 
     def _connect_tree_signals(self) -> None:
         """绑定树的展开/折叠信号,实时维护展开 OID 集合。"""

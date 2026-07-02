@@ -535,3 +535,21 @@ def test_legend_bar_exists(make_window, qtbot):
     texts = [lbl.text() for lbl in labels if lbl.text()]
     for expected in ["模块", "子树", "标量", "表", "行", "列"]:
         assert expected in texts, f"图例缺少 {expected}: {texts}"
+
+
+def test_shortcuts_exist(make_window, qtbot):
+    """三个快捷键已注册(导入/搜索/详情)。"""
+    from PySide6.QtGui import QShortcut
+    w = make_window()
+    qtbot.addWidget(w)
+    shortcuts = w.findChildren(QShortcut)
+    assert len(shortcuts) >= 3
+
+
+def test_toggle_detail_shortcut_flips_button(make_window, qtbot):
+    """详情快捷键 wrapper 切换按钮 checked 状态。"""
+    w = make_window()
+    qtbot.addWidget(w)
+    initial = w._detail_btn.isChecked()
+    w._toggle_detail_shortcut()
+    assert w._detail_btn.isChecked() == (not initial)
