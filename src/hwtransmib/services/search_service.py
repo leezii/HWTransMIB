@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 from hwtransmib.kernel.model import MibNode
-from hwtransmib.kernel.search_index import SearchIndex
+from hwtransmib.kernel.search_index import SearchIndex, SearchResult
 
 
 class SearchService:
@@ -18,5 +18,5 @@ class SearchService:
         """重新导入后重建索引。"""
         self._index = SearchIndex(root)
 
-    def search(self, query: str, limit: int = 100) -> list[MibNode]:
+    def search(self, query: str, limit: int = 100) -> list[SearchResult]:
         return self._index.search(query, limit=limit)
