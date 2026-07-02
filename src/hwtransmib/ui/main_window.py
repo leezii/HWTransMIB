@@ -16,8 +16,8 @@ from PySide6.QtGui import QAction, QClipboard, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication, QDialog, QFileDialog, QGroupBox, QHBoxLayout, QLabel,
     QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox,
-    QPushButton, QSplitter, QTableWidget, QTableWidgetItem, QTabWidget,
-    QTreeView, QVBoxLayout, QWidget,
+    QPushButton, QSplitter, QStackedWidget, QTableWidget, QTableWidgetItem,
+    QTabWidget, QTreeView, QVBoxLayout, QWidget,
 )
 
 from hwtransmib.kernel.model import MibNode, NodeType
@@ -130,7 +130,13 @@ class MainWindow(QMainWindow):
         self._tree.clicked.connect(self._on_select_node)
         self._tree.doubleClicked.connect(self._on_activate_node)
         self._connect_tree_signals()
-        self._splitter.addWidget(self._tree)
+        # 树区:空状态(page 0)+ 树(page 1),用 QStackedWidget 切换
+        self._tree_stack = QStackedWidget()
+        self._empty_state = self._build_empty_state()
+        self._tree_stack.addWidget(self._empty_state)   # index 0
+        self._tree_stack.addWidget(self._tree)          # index 1
+        self._tree_stack.setCurrentIndex(0)             # 默认空状态
+        self._splitter.addWidget(self._tree_stack)
 
         self._detail = self._build_detail()
         self._splitter.addWidget(self._detail)
@@ -174,6 +180,7 @@ class MainWindow(QMainWindow):
             root = self._import.get_root()
             self._model = MibTreeModel(root)
             self._tree.setModel(self._model)
+            self._show_tree_page()
             self._restore_expanded_state()
             self._apply_column_widths()
             self._apply_detail_split()
@@ -244,6 +251,29 @@ class MainWindow(QMainWindow):
         self._detail_splitter.addWidget(self._tabs)
         box_layout.addWidget(self._detail_splitter)
         return box
+
+    def _build_empty_state(self) -> QWidget:
+        """空状态引导:居中大按钮 + 提示文字。"""
+        from PySide6.QtWidgets import QLabel
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        icon_lbl = QLabel()
+        icon_lbl.setPixmap(icon("import").pixmap(48, 48))
+        icon_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        btn = QPushButton("导入 MIB")
+        btn.setIcon(icon("import"))
+        btn.clicked.connect(self._on_import)
+        hint = QLabel("点击按钮或按 Ctrl/Cmd+O 选择 MIB 文件")
+        hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(icon_lbl)
+        layout.addWidget(btn)
+        layout.addWidget(hint)
+        return page
+
+    def _show_tree_page(self) -> None:
+        """切换树区到树页(导入成功后调用)。"""
+        self._tree_stack.setCurrentIndex(1)
 
     def _toggle_detail(self, visible: bool) -> None:
         self._detail.setVisible(visible)
@@ -379,6 +409,7 @@ class MainWindow(QMainWindow):
         root = self._import.get_root()
         self._model = MibTreeModel(root)
         self._tree.setModel(self._model)
+        self._show_tree_page()
         self._restore_expanded_state()
         self._apply_column_widths()
         self._apply_detail_split()
