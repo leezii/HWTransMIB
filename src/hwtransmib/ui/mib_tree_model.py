@@ -8,15 +8,16 @@ from __future__ import annotations
 from PySide6.QtCore import QAbstractItemModel, QModelIndex, Qt
 
 from hwtransmib.kernel.model import MibNode, NodeType
+from hwtransmib.ui.icons import icon
 
-# 节点类型 → 图标(Emoji,跨平台)
-_ICON = {
-    NodeType.MODULE: "📦",
-    NodeType.SUBTREE: "📁",
-    NodeType.SCALAR: "🟢",
-    NodeType.TABLE: "🔴",
-    NodeType.ROW: "🔴",
-    NodeType.COLUMN: "🟢",
+# 节点类型 → 图标名(对应 resources/icons/*.svg)
+_ICON_NAME = {
+    NodeType.MODULE: "module",
+    NodeType.SUBTREE: "subtree",
+    NodeType.SCALAR: "scalar",
+    NodeType.TABLE: "table",
+    NodeType.ROW: "row",
+    NodeType.COLUMN: "column",
 }
 
 
@@ -63,10 +64,11 @@ class MibTreeModel(QAbstractItemModel):
         if not index.isValid():
             return None
         node = self._node_from_index(index)
+        if role == Qt.ItemDataRole.DecorationRole and index.column() == 0:
+            return icon(_ICON_NAME.get(node.node_type, ""))
         if role == Qt.ItemDataRole.DisplayRole:
             if index.column() == 0:
-                icon = _ICON.get(node.node_type, "")
-                return f"{icon} {node.name}" if icon else node.name
+                return node.name
             return node.oid
         if role == Qt.ItemDataRole.UserRole:
             return node

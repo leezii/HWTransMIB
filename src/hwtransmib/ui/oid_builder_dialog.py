@@ -15,6 +15,7 @@ from hwtransmib.kernel.model import MibNode, NodeType
 from hwtransmib.kernel.oid_builder import OidBuildError
 from hwtransmib.kernel.string_templates import StringTemplateStore
 from hwtransmib.services.oid_build_service import OidBuildService
+from hwtransmib.ui.icons import icon
 
 
 class OidBuilderDialog(QDialog):
@@ -61,7 +62,8 @@ class OidBuilderDialog(QDialog):
         layout.addWidget(self._preview)
 
         btn_row = QHBoxLayout()
-        copy_btn = QPushButton("📋 复制 OID")
+        copy_btn = QPushButton("复制 OID")
+        copy_btn.setIcon(icon("copy"))
         copy_btn.clicked.connect(self._copy)
         btn_row.addWidget(copy_btn)
         cancel_btn = QPushButton("关闭")

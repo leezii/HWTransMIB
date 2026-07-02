@@ -15,9 +15,9 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QClipboard
 from PySide6.QtWidgets import (
     QApplication, QDialog, QFileDialog, QGroupBox, QHBoxLayout, QLabel,
-    QListWidget, QMainWindow, QMenu, QMessageBox, QPushButton, QSplitter,
-    QTableWidget, QTableWidgetItem, QTabWidget, QTreeView, QVBoxLayout,
-    QWidget,
+    QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox,
+    QPushButton, QSplitter, QTableWidget, QTableWidgetItem, QTabWidget,
+    QTreeView, QVBoxLayout, QWidget,
 )
 
 from hwtransmib.kernel.model import MibNode, NodeType
@@ -27,6 +27,7 @@ from hwtransmib.services.import_service import ImportReport, ImportService
 from hwtransmib.services.oid_build_service import OidBuildService
 from hwtransmib.services.search_service import SearchService
 from hwtransmib.ui.mib_tree_model import MibTreeModel
+from hwtransmib.ui.icons import icon
 from hwtransmib.ui.oid_builder_dialog import OidBuilderDialog
 from hwtransmib.ui.persistent_tree_view import PersistentTreeView
 from hwtransmib.ui.property_panel import PropertyPanel
@@ -75,11 +76,13 @@ class MainWindow(QMainWindow):
 
         # 顶部工具栏
         toolbar = QHBoxLayout()
-        self._import_btn = QPushButton("📂 导入 MIB")
+        self._import_btn = QPushButton("导入 MIB")
+        self._import_btn.setIcon(icon("import"))
         self._import_btn.clicked.connect(self._on_import)
         self._search = SearchBox()
         self._search.search_requested.connect(self._on_search)
-        self._detail_btn = QPushButton("📋 详情")
+        self._detail_btn = QPushButton("详情")
+        self._detail_btn.setIcon(icon("detail"))
         self._detail_btn.setCheckable(True)
         self._detail_btn.toggled.connect(self._toggle_detail)
         toolbar.addWidget(self._import_btn)
@@ -102,6 +105,7 @@ class MainWindow(QMainWindow):
         # 上下分割:树 + 详情
         self._splitter = QSplitter(Qt.Orientation.Vertical)
         self._tree = PersistentTreeView()
+        self._tree.setAlternatingRowColors(True)
         self._tree.setUniformRowHeights(True)
         self._tree.setHeaderHidden(False)
         self._tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -182,14 +186,16 @@ class MainWindow(QMainWindow):
         self._tabs = QTabWidget()
         self._tabs.setMinimumWidth(240)
         self._fav_view = QTableWidget(0, 2)
+        self._fav_view.setAlternatingRowColors(True)
         self._fav_view.setHorizontalHeaderLabels(["节点", "OID"])
         self._fav_view.verticalHeader().setVisible(False)
         self._hist_view = QTableWidget(0, 4)
+        self._hist_view.setAlternatingRowColors(True)
         self._hist_view.setHorizontalHeaderLabels(["时间", "OID", "节点", "索引"])
         self._hist_view.verticalHeader().setVisible(False)
         self._hist_view.setWordWrap(True)
-        self._tabs.addTab(self._fav_view, "★ 收藏")
-        self._tabs.addTab(self._hist_view, "🕑 历史")
+        self._tabs.addTab(self._fav_view, icon("star"), "收藏")
+        self._tabs.addTab(self._hist_view, icon("history"), "历史")
         # 水平 splitter:属性面板 ↔ 收藏/历史 Tab,可拖动调节宽度
         self._detail_splitter = QSplitter(Qt.Orientation.Horizontal)
         self._detail_splitter.addWidget(self._property)
@@ -379,8 +385,9 @@ class MainWindow(QMainWindow):
         self._last_search_results = results
         self._search_results.clear()
         for node in results:
-            icon = "🟢" if node.is_constructible else "📁"
-            self._search_results.addItem(f"{icon} {node.name} ({node.oid})")
+            item = QListWidgetItem(f"{node.name} ({node.oid})")
+            item.setIcon(icon("scalar" if node.is_constructible else "subtree"))
+            self._search_results.addItem(item)
         self._search_results.setVisible(len(results) > 0)
         if results:
             self._select_node(results[0])
@@ -426,20 +433,20 @@ class MainWindow(QMainWindow):
         menu = QMenu(self)
 
         # 构造 OID(仅可构造节点)
-        build_action = QAction("🔧 构造 OID", self)
+        build_action = QAction(icon("build"), "构造 OID", self)
         build_action.triggered.connect(lambda: self._open_builder(node))
         build_action.setEnabled(node.is_constructible)
         menu.addAction(build_action)
 
         # 复制 OID
-        copy_oid_action = QAction("📋 复制 OID", self)
+        copy_oid_action = QAction(icon("copy"), "复制 OID", self)
         copy_oid_action.triggered.connect(
             lambda: self._copy_text(node.oid)
         )
         menu.addAction(copy_oid_action)
 
         # 复制名称
-        copy_name_action = QAction("📝 复制名称", self)
+        copy_name_action = QAction(icon("copy-name"), "复制名称", self)
         copy_name_action.triggered.connect(
             lambda: self._copy_text(node.name)
         )
@@ -451,7 +458,9 @@ class MainWindow(QMainWindow):
         is_fav = any(i.get("oid") == node.oid
                      for i in self._ud.favorites()["items"])
         fav_action = QAction(
-            "✕ 取消收藏" if is_fav else "★ 收藏", self
+            icon("star-off") if is_fav else icon("star"),
+            "取消收藏" if is_fav else "收藏",
+            self,
         )
         fav_action.triggered.connect(lambda: self._toggle_favorite(node))
         menu.addAction(fav_action)
