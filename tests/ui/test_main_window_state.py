@@ -406,6 +406,55 @@ def test_detail_split_persisted_on_close(make_window, qtbot):
     assert saved == actual
 
 
+def test_main_split_restores_when_saved_has_zero(make_window, qtbot):
+    """主 splitter(树↔详情)恢复时,saved 含 0 值应回退默认比例,不锁死详情高度为 0。
+
+    回归: 详情隐藏时关闭,closeEvent 曾保存 split_sizes=[N, 0];
+    下次启动 setSizes([N, 0]) 把详情压成 0 高度,点详情按钮也看不到。
+    修复:__init__ 恢复时防御 0 值(all(s > 0)),含 0 则不恢复,用默认 stretchFactor。
+    """
+    from hwtransmib.persistence.user_data import UserData
+    from hwtransmib.ui.main_window import MainWindow
+    tmp = make_window  # 用工厂的 fixture 参数,但需自定义 base_dir
+    # 直接构造一个预置损坏 config 的 MainWindow
+    import tempfile, pathlib
+    base = pathlib.Path(tempfile.mkdtemp())
+    ud = UserData(base_dir=base)
+    cfg = ud.config()
+    cfg["split_sizes"] = [822, 0]
+    ud.set_config(cfg)
+    from hwtransmib.services.import_service import ImportService
+    w = MainWindow(ImportService(), ud)
+    qtbot.addWidget(w)
+    w.show()
+    # 详情区高度不应是 0(损坏的 [822,0] 被防御,回退默认比例)
+    detail_h = w._detail.size().height()
+    assert detail_h > 0, f"详情区高度被锁为 0:splitter={w._splitter.sizes()}"
+
+
+def test_close_does_not_save_zero_main_split_when_detail_hidden(make_window, qtbot):
+    """详情隐藏时关闭,不应保存 split_sizes=[N, 0](否则下次启动详情锁死)。
+
+    回归: 详情 visible=False 时 _splitter.sizes() 含 0,closeEvent 原样保存,
+    导致详情永远打不开。
+    """
+    from PySide6.QtGui import QCloseEvent
+    w = make_window()
+    qtbot.addWidget(w)
+    w.show()
+    # 先把详情显示出来,设一个正常比例
+    w._detail_btn.setChecked(True)
+    w._splitter.setSizes([600, 200])
+    # 隐藏详情
+    w._detail_btn.setChecked(False)
+    w.closeEvent(QCloseEvent())
+    saved = UserData(base_dir=w._ud._base).config()["split_sizes"]
+    # 隐藏时保存的 sizes 含 0,但应记录的是"显示时的有效尺寸"或 None
+    # 接受两种修复:保存非 0 值(显示时尺寸),或保存 None/跳过
+    if saved is not None:
+        assert all(s > 0 for s in saved), f"split_sizes 含 0 会导致详情锁死: {saved}"
+
+
 def test_fav_column_widths_persisted_on_close(make_window, qtbot):
     """关闭时收藏表列宽写入 config。"""
     from PySide6.QtGui import QCloseEvent

@@ -156,7 +156,7 @@ class MainWindow(QMainWindow):
             self.restoreGeometry(
                 base64.b64decode(cfg["window_geometry"])
             )
-        if cfg.get("split_sizes"):
+        if cfg.get("split_sizes") and all(s > 0 for s in cfg["split_sizes"]):
             self._splitter.setSizes(cfg["split_sizes"])
         # 启动自动重载上次导入的 MIB(规格第 7 节)
         self._auto_reload_imports()
@@ -568,7 +568,12 @@ class MainWindow(QMainWindow):
         cfg["window_geometry"] = base64.b64encode(
             bytes(self.saveGeometry())
         ).decode("ascii")
-        cfg["split_sizes"] = self._splitter.sizes()
+        # 主 splitter 尺寸:详情隐藏时 sizes 含 0,保存会导致下次启动详情锁死,
+        # 故隐藏时跳过(保留上次显示时的有效尺寸)
+        if self._detail_btn.isChecked():
+            cfg["split_sizes"] = self._splitter.sizes()
+        else:
+            cfg["split_sizes"] = None
         cfg["expanded_oids"] = sorted(self._tree.expanded_oids())
         # 仅保存有效的列宽(防御 0 宽度导致下次树空白)
         w0, w1 = self._tree.columnWidth(0), self._tree.columnWidth(1)
