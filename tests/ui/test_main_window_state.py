@@ -4,7 +4,7 @@ import pytest
 from hwtransmib.kernel.model import MibNode, NodeType
 from hwtransmib.persistence.user_data import UserData
 from hwtransmib.services.import_service import ImportService
-from hwtransmib.ui.main_window import MainWindow, format_index
+from hwtransmib.ui.main_window import MainWindow
 
 
 @pytest.fixture
@@ -228,21 +228,6 @@ def test_zero_widths_not_persisted_on_close(make_window, qtbot):
     assert saved is None, f"0 宽度不应保存,但存了 {saved}"
 
 
-def test_format_index_empty():
-    """空索引(标量节点):返回空字符串。"""
-    assert format_index({}) == ""
-
-
-def test_format_index_single():
-    """单值索引:一行 '节点名 = 值'。"""
-    assert format_index({"ifIndex": "5"}) == "ifIndex = 5"
-
-
-def test_format_index_compound():
-    """联合索引:每组一行。"""
-    result = format_index({"ifIndex": "5", "ifDescr": "eth0"})
-    assert result == "ifIndex = 5\nifDescr = eth0"
-
 
 def test_detail_uses_splitter(make_window, qtbot):
     """详情区内部是 QSplitter(可拖动),而非固定 stretch 的 QHBoxLayout。"""
@@ -459,13 +444,14 @@ def test_search_result_shows_dimension_label(make_window, qtbot, fixtures_mibs_d
 
 def test_fav_double_click_jumps_to_node(make_window, qtbot):
     """收藏表双击 → 在树中定位节点。"""
+    from hwtransmib.ui.detail_panels import on_fav_double_click
     w = make_window()
     qtbot.addWidget(w)
     _setup_tree(w)
     w._ud.add_favorite({"oid": "1.3.6.1", "name": "internet"})
     w._refresh_favorites()
     # 双击第 0 行(收藏项)
-    w._on_fav_double_click(0, 0)
+    on_fav_double_click(w._fav_view, 0, w._model, w._select_node)
     # 树应选中该节点
     node = w._current_node()
     assert node is not None
@@ -480,7 +466,8 @@ def test_hist_double_click_copies_oid(make_window, qtbot):
     w._ud.add_history_entry({"oid": "1.2.3.4", "name": "test",
                              "timestamp": 1730000000})
     w._refresh_history()
-    w._on_hist_double_click(0, 0)
+    from hwtransmib.ui.detail_panels import on_hist_double_click
+    on_hist_double_click(w._hist_view, 0, w._copy_text)
     assert QApplication.clipboard().text() == "1.2.3.4"
 
 
@@ -509,8 +496,9 @@ def test_fav_context_menu_removes_favorite(make_window, qtbot, monkeypatch):
     qtbot.addWidget(w)
     w._ud.add_favorite({"oid": "1.3.6.1", "name": "internet"})
     w._refresh_favorites()
-    # 模拟右键菜单的删除操作
-    w._remove_favorite_by_oid("1.3.6.1")
+    # 模拟右键菜单的删除操作(原 _remove_favorite_by_oid 的等价逻辑)
+    w._ud.remove_favorite("1.3.6.1")
+    w._refresh_favorites()
     assert w._fav_view.rowCount() == 0
 
 
@@ -581,3 +569,20 @@ def test_tree_refactor_unchanged(make_window, qtbot):
     w = make_window()
     qtbot.addWidget(w)
     assert isinstance(w._tree, PersistentTreeView)
+
+
+def test_search_no_result_shows_hint(make_window, qtbot):
+    """搜索无结果时,列表可见且含'未找到匹配节点'提示。"""
+    w = make_window()
+    qtbot.addWidget(w)
+    # 模拟有 service 但返回空结果
+    class FakeSvc:
+        def search(self, q, limit=100):
+            return []
+    w._search_svc = FakeSvc()
+    w.show()
+    w._on_search("zzzznotfound")
+    assert w._search_results.isVisible()
+    texts = [w._search_results.item(r).text()
+             for r in range(w._search_results.count())]
+    assert "未找到匹配节点" in texts

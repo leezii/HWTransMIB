@@ -9,6 +9,7 @@
 """
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -16,7 +17,7 @@ from PySide6.QtGui import QAction, QClipboard, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication, QDialog, QFileDialog, QGroupBox, QHBoxLayout, QLabel,
     QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox,
-    QPushButton, QSplitter, QStackedWidget, QTableWidget, QTableWidgetItem,
+    QPushButton, QSplitter, QStackedWidget, QTableWidget,
     QTabWidget, QTreeView, QVBoxLayout, QWidget,
 )
 
@@ -27,22 +28,21 @@ from hwtransmib.services.import_service import ImportReport, ImportService
 from hwtransmib.services.oid_build_service import OidBuildService
 from hwtransmib.services.search_service import SearchService
 from hwtransmib.ui.mib_tree_model import MibTreeModel
+from hwtransmib.ui.detail_panels import (
+    PanelCallbacks, format_index, refresh_favorites, refresh_history,
+    on_fav_double_click, on_fav_context_menu, on_hist_double_click,
+    on_hist_context_menu,
+)
 from hwtransmib.ui.icons import icon
+from hwtransmib.ui.layout_persistence import (
+    apply_detail_split, apply_table_widths, apply_tree_widths,
+)
 from hwtransmib.ui.oid_builder_dialog import OidBuilderDialog
 from hwtransmib.ui.persistent_tree_view import PersistentTreeView
 from hwtransmib.ui.property_panel import PropertyPanel
 from hwtransmib.ui.search_box import SearchBox
 
-
-def format_index(values: dict[str, str]) -> str:
-    """格式化索引值为多行文本:联合索引每组一行 '节点名 = 值'。
-
-    空索引返回空字符串。用于历史表"索引"列显示。
-    """
-    if not values:
-        return ""
-    return "\n".join(f"{k} = {v}" for k, v in values.items())
-
+logger = logging.getLogger(__name__)
 
 # 搜索命中维度 → 中文标签
 _DIM_LABEL = {"name": "名称", "oid": "OID", "description": "描述"}
@@ -70,7 +70,7 @@ class MainWindow(QMainWindow):
             if icon_path:
                 self.setWindowIcon(QIcon(icon_path))
         except Exception:
-            pass
+            logger.debug("窗口图标加载失败", exc_info=True)
         self._import = import_service
         self._ud = user_data
         self._oid_svc: OidBuildService | None = None
@@ -235,13 +235,21 @@ class MainWindow(QMainWindow):
         self._hist_view.verticalHeader().setVisible(False)
         self._hist_view.setWordWrap(True)
         # 收藏表行级交互
-        self._fav_view.cellDoubleClicked.connect(self._on_fav_double_click)
+        self._fav_view.cellDoubleClicked.connect(
+            lambda r, c: on_fav_double_click(self._fav_view, r, self._model, self._panel_cbs.select_node)
+        )
         self._fav_view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        self._fav_view.customContextMenuRequested.connect(self._on_fav_context_menu)
+        self._fav_view.customContextMenuRequested.connect(
+            lambda pos: on_fav_context_menu(self._fav_view, pos, self, self._ud, self._panel_cbs)
+        )
         # 历史表行级交互
-        self._hist_view.cellDoubleClicked.connect(self._on_hist_double_click)
+        self._hist_view.cellDoubleClicked.connect(
+            lambda r, c: on_hist_double_click(self._hist_view, r, self._panel_cbs.copy_text)
+        )
         self._hist_view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        self._hist_view.customContextMenuRequested.connect(self._on_hist_context_menu)
+        self._hist_view.customContextMenuRequested.connect(
+            lambda pos: on_hist_context_menu(self._hist_view, pos, self, self._ud, self._model, self._panel_cbs)
+        )
         self._tabs.addTab(self._fav_view, icon("star"), "收藏")
         self._tabs.addTab(self._hist_view, icon("history"), "历史")
         # 水平 splitter:属性面板 ↔ 收藏/历史 Tab,可拖动调节宽度
@@ -249,6 +257,12 @@ class MainWindow(QMainWindow):
         self._detail_splitter.addWidget(self._property)
         self._detail_splitter.addWidget(self._tabs)
         box_layout.addWidget(self._detail_splitter)
+        self._panel_cbs = PanelCallbacks(
+            copy_text=self._copy_text,
+            select_node=self._select_node,
+            jump_to_oid=self._jump_to_oid,
+            refresh=self._refresh_all_panels,
+        )
         return box
 
     def _build_empty_state(self) -> QWidget:
@@ -325,71 +339,22 @@ class MainWindow(QMainWindow):
         self._tree.set_expanded_oids(oids)
 
     def _apply_column_widths(self) -> None:
-        """应用列宽:有记录用记录,否则按 2:1。"""
-        from PySide6.QtWidgets import QHeaderView
-        header = self._tree.header()
-        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)
-        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Interactive)
-        # 关闭末列自动拉伸,否则 setColumnWidth 会被拉伸覆盖
-        header.setStretchLastSection(False)
-
-        saved = self._ud.config().get("tree_column_widths")
-        # 仅当保存的两列宽度都为正时才使用(防御 0 宽度导致树空白)
-        if saved and len(saved) == 2 and saved[0] > 0 and saved[1] > 0:
-            self._tree.setColumnWidth(0, saved[0])
-            self._tree.setColumnWidth(1, saved[1])
-        else:
-            # 首次或无效记录:按树当前可视宽度 2:1 分配
-            total = max(self._tree.viewport().width(), 600)
-            w0 = total * 2 // 3
-            w1 = total - w0
-            self._tree.setColumnWidth(0, w0)
-            self._tree.setColumnWidth(1, w1)
-
-    @staticmethod
-    def _apply_table_column_widths(table: QTableWidget, saved: list | None,
-                                   ratios: list[float],
-                                   fallback_width: int = 600) -> None:
-        """通用列宽应用:Interactive 模式 + 持久化 + 默认比例回退。
-
-        saved 为空/长度不符/含非正值时,按 ratios 比例 × fallback_width 分配。
-        """
-        from PySide6.QtWidgets import QHeaderView
-        header = table.horizontalHeader()
-        for col in range(table.columnCount()):
-            header.setSectionResizeMode(col, QHeaderView.ResizeMode.Interactive)
-        header.setStretchLastSection(False)
-
-        total = max(table.viewport().width(), fallback_width)
-        if (saved and len(saved) == len(ratios) and all(w > 0 for w in saved)):
-            for col, w in enumerate(saved):
-                table.setColumnWidth(col, w)
-        else:
-            for col, ratio in enumerate(ratios):
-                table.setColumnWidth(col, int(total * ratio))
+        """应用 MIB 树列宽。"""
+        apply_tree_widths(self._tree, self._ud.config().get("tree_column_widths"))
 
     def _apply_fav_column_widths(self) -> None:
-        """收藏表列宽:[节点 0.55, OID 0.45]。"""
-        saved = self._ud.config().get("fav_column_widths")
-        self._apply_table_column_widths(
-            self._fav_view, saved, [0.55, 0.45])
+        apply_table_widths(self._fav_view,
+                           self._ud.config().get("fav_column_widths"),
+                           [0.55, 0.45])
 
     def _apply_hist_column_widths(self) -> None:
-        """历史表列宽:[时间 0.15, OID 0.35, 节点 0.20, 索引 0.30]。"""
-        saved = self._ud.config().get("hist_column_widths")
-        self._apply_table_column_widths(
-            self._hist_view, saved, [0.15, 0.35, 0.20, 0.30])
+        apply_table_widths(self._hist_view,
+                           self._ud.config().get("hist_column_widths"),
+                           [0.15, 0.35, 0.20, 0.30])
 
     def _apply_detail_split(self) -> None:
-        """应用详情区 splitter 比例:有记录用记录,否则按当前宽度 6:4。"""
-        saved = self._ud.config().get("detail_split_sizes")
-        if saved and len(saved) == 2 and saved[0] > 0 and saved[1] > 0:
-            self._detail_splitter.setSizes(saved)
-        else:
-            total = max(self._detail_splitter.width(), 600)
-            w0 = total * 6 // 10
-            w1 = total - w0
-            self._detail_splitter.setSizes([w0, w1])
+        apply_detail_split(self._detail_splitter,
+                           self._ud.config().get("detail_split_sizes"))
 
     def _on_import(self) -> None:
         paths, _ = QFileDialog.getOpenFileNames(
@@ -470,9 +435,14 @@ class MainWindow(QMainWindow):
             item = QListWidgetItem(f"{r.node.name} ({r.node.oid}) [{dims}]")
             item.setIcon(icon("scalar" if r.node.is_constructible else "subtree"))
             self._search_results.addItem(item)
-        self._search_results.setVisible(len(results) > 0)
         if results:
             self._select_node(results[0].node)
+            self._search_results.setVisible(True)
+        else:
+            hint = QListWidgetItem("未找到匹配节点")
+            hint.setFlags(hint.flags() & ~Qt.ItemFlag.ItemIsEnabled)
+            self._search_results.addItem(hint)
+            self._search_results.setVisible(True)
 
     def _on_search_result_activated(self) -> None:
         """结果列表项被点击/激活:跳转到对应节点。"""
@@ -554,74 +524,6 @@ class MainWindow(QMainWindow):
         QApplication.clipboard().setText(text)
         self._status.setText(f"已复制: {text}")
 
-    def _on_fav_double_click(self, row: int, _col: int) -> None:
-        """收藏表双击 → 在树中定位展开选中该节点。"""
-        oid_item = self._fav_view.item(row, 1)
-        if oid_item is None or self._model is None:
-            return
-        oid = oid_item.text()
-        idx = self._model.index_from_oid(oid)
-        if idx.isValid():
-            node = self._model.node_from_index(idx)
-            if node:
-                self._select_node(node)
-
-    def _on_fav_context_menu(self, pos) -> None:
-        """收藏表右键:复制 OID / 取消收藏。"""
-        item = self._fav_view.itemAt(pos)
-        if item is None:
-            return
-        row = item.row()
-        oid_item = self._fav_view.item(row, 1)
-        if oid_item is None:
-            return
-        oid = oid_item.text()
-        menu = QMenu(self)
-        copy_act = QAction(icon("copy"), "复制 OID", self)
-        copy_act.triggered.connect(lambda: self._copy_text(oid))
-        menu.addAction(copy_act)
-        menu.addSeparator()
-        remove_act = QAction(icon("star-off"), "取消收藏", self)
-        remove_act.triggered.connect(lambda: self._remove_favorite_by_oid(oid))
-        menu.addAction(remove_act)
-        menu.exec(self._fav_view.viewport().mapToGlobal(pos))
-
-    def _remove_favorite_by_oid(self, oid: str) -> None:
-        """按 oid 删除收藏并刷新。"""
-        self._ud.remove_favorite(oid)
-        self._refresh_favorites()
-
-    def _on_hist_double_click(self, row: int, _col: int) -> None:
-        """历史表双击 → 复制该项 OID。"""
-        oid_item = self._hist_view.item(row, 1)
-        if oid_item is None:
-            return
-        self._copy_text(oid_item.text())
-
-    def _on_hist_context_menu(self, pos) -> None:
-        """历史表右键:复制 OID / 跳转节点 / 删除。"""
-        item = self._hist_view.itemAt(pos)
-        if item is None:
-            return
-        row = item.row()
-        oid = self._hist_view.item(row, 1).text()
-        menu = QMenu(self)
-        copy_act = QAction(icon("copy"), "复制 OID", self)
-        copy_act.triggered.connect(lambda: self._copy_text(oid))
-        menu.addAction(copy_act)
-        # 跳转节点(树中找不到则禁用)
-        jump_act = QAction("跳转节点", self)
-        if self._model is not None and self._model.index_from_oid(oid).isValid():
-            jump_act.triggered.connect(lambda: self._jump_to_oid(oid))
-        else:
-            jump_act.setEnabled(False)
-        menu.addAction(jump_act)
-        menu.addSeparator()
-        del_act = QAction(icon("star-off"), "删除该项", self)
-        del_act.triggered.connect(lambda: self._remove_history_by_oid(oid))
-        menu.addAction(del_act)
-        menu.exec(self._hist_view.viewport().mapToGlobal(pos))
-
     def _jump_to_oid(self, oid: str) -> None:
         """在树中定位 oid 对应节点。"""
         if self._model is None:
@@ -631,11 +533,6 @@ class MainWindow(QMainWindow):
             node = self._model.node_from_index(idx)
             if node:
                 self._select_node(node)
-
-    def _remove_history_by_oid(self, oid: str) -> None:
-        """按 oid 删除历史项并刷新。"""
-        self._ud.remove_history_entry(oid)
-        self._refresh_history()
 
     def _toggle_favorite(self, node: MibNode) -> None:
         """添加或移除收藏。"""
@@ -652,32 +549,15 @@ class MainWindow(QMainWindow):
         self._refresh_favorites()
 
     def _refresh_favorites(self) -> None:
-        items = self._ud.favorites()["items"]
-        self._fav_view.setRowCount(len(items))
-        for r, it in enumerate(items):
-            self._fav_view.setItem(r, 0, QTableWidgetItem(it.get("name", "")))
-            self._fav_view.setItem(r, 1, QTableWidgetItem(it.get("oid", "")))
+        refresh_favorites(self._fav_view, self._ud.favorites()["items"])
 
     def _refresh_history(self) -> None:
-        from datetime import datetime
-        items = self._ud.history()["items"]
-        # 按 timestamp 倒序(最新在最上);无 timestamp 的排末尾。
-        # 不依赖存储顺序(LRU 插入在 timestamp 与顺序不一致时不可靠)。
-        items = sorted(items, key=lambda e: e.get("timestamp") or 0, reverse=True)
-        self._hist_view.setRowCount(len(items))
-        for r, it in enumerate(items):
-            ts = it.get("timestamp")
-            time_text = ""
-            if ts:
-                time_text = datetime.fromtimestamp(ts).strftime("%m-%d %H:%M")
-            self._hist_view.setItem(r, 0, QTableWidgetItem(time_text))
-            self._hist_view.setItem(r, 1, QTableWidgetItem(it.get("oid", "")))
-            self._hist_view.setItem(r, 2, QTableWidgetItem(it.get("name", "")))
-            # 索引列:旧记录无 index_values 键时 .get() 兜底为空(向后兼容)
-            index_text = format_index(it.get("index_values", {}))
-            self._hist_view.setItem(r, 3, QTableWidgetItem(index_text))
-        # 多行索引:行高自适应内容
-        self._hist_view.resizeRowsToContents()
+        refresh_history(self._hist_view, self._ud.history()["items"])
+
+    def _refresh_all_panels(self) -> None:
+        """刷新收藏和历史两个表(详情面板操作后调用)。"""
+        self._refresh_favorites()
+        self._refresh_history()
 
     def closeEvent(self, event) -> None:
         """关闭时持久化窗口状态:详情显隐、几何、分割比例、展开状态、列宽。"""

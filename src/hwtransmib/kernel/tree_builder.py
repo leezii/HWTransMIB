@@ -8,10 +8,13 @@
 """
 from __future__ import annotations
 
+import logging
 from pysnmp.smi import error
 
 from hwtransmib.kernel.mib_parser import MibParser
 from hwtransmib.kernel.model import IndexSpec, MibNode, NodeType
+
+logger = logging.getLogger(__name__)
 
 
 class MibTreeBuilder:
@@ -74,6 +77,7 @@ class MibTreeBuilder:
         try:
             module, sym_name, _ = self._parser.view.get_node_location(oid)
         except error.SmiError:
+            logger.debug("探测节点 %s 失败: 无法定位", oid, exc_info=True)
             return module, sym, syntax, access, status, desc, units, index_specs
 
         if module and sym_name:
@@ -86,6 +90,7 @@ class MibTreeBuilder:
                 units = self._call(sym, "getUnits")
                 index_specs = self._extract_index_specs(sym)
             except error.SmiError:
+                logger.debug("探测节点 %s 失败: 导入符号/读取属性异常", oid, exc_info=True)
                 pass
         return module, sym, syntax, access, status, desc, units, index_specs
 
@@ -122,11 +127,13 @@ class MibTreeBuilder:
         try:
             value = fn()
         except Exception:
+            logger.debug("调用 %s 失败", method, exc_info=True)
             return None
         # pyasn1 对象可能在 str() 时触发异常,用 type 名兜底
         try:
             return str(value)
         except Exception:
+            logger.debug("调用 %s 返回值的 str() 失败,回退类名", method, exc_info=True)
             return type(value).__name__
 
     def _extract_index_specs(self, sym) -> list[IndexSpec] | None:
@@ -165,6 +172,7 @@ class MibTreeBuilder:
             named_values = self._extract_named_values(syn)
             return syntax_name, is_integer, named_values
         except error.SmiError:
+            logger.debug("读取符号 %s.%s 的 syntax 信息失败", module, name, exc_info=True)
             return None, False, []
 
     def _extract_named_values(self, syn) -> list[tuple[str, int]]:
@@ -183,6 +191,7 @@ class MibTreeBuilder:
             oid, _, _ = self._parser.view.get_node_name((name,), module)
             return ".".join(map(str, oid))
         except error.SmiError:
+            logger.debug("解析符号 %s.%s 的 OID 失败", module, name, exc_info=True)
             return ""
 
     def _syntax_of_symbol(self, module: str, name: str) -> str | None:
