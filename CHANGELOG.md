@@ -2,6 +2,15 @@
 
 本项目所有显著变更记录在此。版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [v0.8.3] - 2026-07-03
+
+### Python 版本矩阵
+
+#### CI
+- **多版本测试矩阵**:Test workflow 拆为 `lint`(单版本 3.11 跑 ruff)+ `test`(3.11/3.12/3.13 矩阵跑 pytest,`fail-fast: false`)三个版本实测 252 测试全过。此前 CI 仅跑 3.11
+- **兼容性确认**:PySide6 6.11.1 用 `cp310-abi3` stable ABI wheel(`requires-python: <3.15,>=3.10`),pysnmp 7.1.27 `requires-python: >=3.10`,3.12/3.13 均有可用 wheel
+- **修复 venv 覆盖坑**:job 级设 `UV_PYTHON` 环境变量。否则 `uv run` 读 `.python-version`(3.11)会重建 venv 覆盖矩阵版本,导致 3.12/3.13 实际未在对应版本运行
+
 ## [v0.8.2] - 2026-07-03
 
 ### CI 测试可移植性修复
