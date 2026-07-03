@@ -6,6 +6,8 @@ CI: 各平台用本 spec(datas 自动适配,无需分隔符)。
 """
 import sys
 
+from PyInstaller.utils.hooks import collect_data_files
+
 block_cipher = None
 
 a = Analysis(
@@ -15,6 +17,11 @@ a = Analysis(
     datas=[
         ("src/hwtransmib/kernel/standard_mibs", "hwtransmib/kernel/standard_mibs"),
         ("src/hwtransmib/ui/resources", "hwtransmib/ui/resources"),
+        # pysmi 的 Jinja2 模板(.j2):运行时编译纯文本 MIB 时需要。
+        # PySnmpCodeGen 用 FileSystemLoader 按 __file__/templates 查找模板,
+        # 缺失会导致导入外部 MIB 时报 "找不到 mib-definitions.j2"。
+        # collect_data_files 自动收集 pysmi 包内所有非 .py 数据文件并保持目录结构。
+        *collect_data_files("pysmi"),
     ],
     hiddenimports=["PySide6"],
     hookspath=[],

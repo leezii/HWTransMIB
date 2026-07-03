@@ -2,6 +2,12 @@
 
 本项目所有显著变更记录在此。版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [v0.8.0] - 2026-07-03
+
+### 修复
+
+- **打包缺失 pysmi Jinja2 模板**:PyInstaller 打包时遗漏了 pysmi 的 `.j2` 模板(`mib-definitions.j2` 等 6 个),导致打包后导入外部 MIB 时触发现场编译失败,报"找不到 `mib-definitions.j2`"。`hwtransmib.spec` 的 `datas` 增加 `collect_data_files("pysmi")` 收集全部模板,保持 `pysmi/codegen/templates/` 目录结构以匹配 PySnmpCodeGen 的 `FileSystemLoader` 查找路径。内置标准 MIB 不受影响(走预编译路径,不触发 pysmi)
+
 ## [v0.7.0] - 2026-07-03
 
 ### 第一档优化(代码质量 + 易用性)
