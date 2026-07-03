@@ -41,6 +41,9 @@ jobs:
     env:
       # Qt 在无显示的 CI 上需 offscreen 平台插件,否则创建 widget 时段错误。
       QT_QPA_PLATFORM: offscreen
+      # uv 默认读 .python-version(锁定 3.11),会重建 venv 覆盖矩阵版本。
+      # UV_PYTHON 让本 job 内所有 uv 命令统一用矩阵 Python 版本。
+      UV_PYTHON: ${{ matrix.python-version }}
     steps:
       - uses: actions/checkout@v5
 
@@ -62,8 +65,8 @@ jobs:
             xvfb
 
       - name: Install dependencies
-        # 不用 uv.lock 的固定 Python 版本约束,让 uv 在矩阵 Python 上解析
-        run: uv sync --extra dev --python ${{ matrix.python-version }}
+        # UV_PYTHON(job 级 env)让 uv 用矩阵版本解析,而非 uv.lock 固定的 3.11。
+        run: uv sync --extra dev
 
       - name: Run tests
         # xvfb-run 提供虚拟帧缓冲;配合 QT_QPA_PLATFORM=offscreen 双保险,
