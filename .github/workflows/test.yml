@@ -7,11 +7,8 @@ on:
   workflow_dispatch:
 
 jobs:
-  test:
+  lint:
     runs-on: ubuntu-latest
-    env:
-      # Qt 在无显示的 CI 上需 offscreen 平台插件,否则创建 widget 时段错误。
-      QT_QPA_PLATFORM: offscreen
     steps:
       - uses: actions/checkout@v5
 
@@ -26,6 +23,38 @@ jobs:
           enable-cache: true
           cache-dependency-glob: "uv.lock"
 
+      - name: Install dependencies
+        run: uv sync --extra dev
+
+      - name: Lint (ruff)
+        run: uv run ruff check src tests
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      # 一个版本失败不取消其余版本,获取完整兼容性全景
+      fail-fast: false
+      matrix:
+        # PySide6 6.11 用 cp310-abi3 stable ABI(requires-python <3.15,>=3.10),
+        # pysnmp 7.1 requires-python >=3.10,故 3.11-3.13 均有可用 wheel。
+        python-version: ["3.11", "3.12", "3.13"]
+    env:
+      # Qt 在无显示的 CI 上需 offscreen 平台插件,否则创建 widget 时段错误。
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v8.2.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
       - name: Install Linux Qt dependencies
         run: |
           sudo apt-get update
@@ -33,10 +62,8 @@ jobs:
             xvfb
 
       - name: Install dependencies
-        run: uv sync --extra dev
-
-      - name: Lint (ruff)
-        run: uv run ruff check src tests
+        # 不用 uv.lock 的固定 Python 版本约束,让 uv 在矩阵 Python 上解析
+        run: uv sync --extra dev --python ${{ matrix.python-version }}
 
       - name: Run tests
         # xvfb-run 提供虚拟帧缓冲;配合 QT_QPA_PLATFORM=offscreen 双保险,
