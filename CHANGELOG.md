@@ -2,6 +2,16 @@
 
 本项目所有显著变更记录在此。版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [v0.8.2] - 2026-07-03
+
+### CI 测试可移植性修复
+
+v0.8.1 新增的 Test workflow 在 CI 上首次暴露两个本地无法发现的既有问题,本版修复使 CI 测试全绿。
+
+#### 修复
+- **headless Linux 上 Qt 段错误**:CI 的 Ubuntu runner 无显示服务器,Qt 创建 widget 时崩溃(`Fatal Python error: Aborted`,exit 134)。Test workflow 设置 `QT_QPA_PLATFORM=offscreen` + `xvfb-run` 双保险:offscreen 让 Qt 用离屏渲染,xvfb 提供虚拟帧缓冲覆盖需真实 display 的场景
+- **IP-MIB 测试依赖全局缓存**(既有 bug):`test_oid_builder` / `test_tc_integer_detection` / `test_oid_builder_dialog` 的 `ip_builder` fixture 解析 `IP-MIB`,但该文件不在 `tests/fixtures/mibs/`。本地通过是假象——依赖 `~/.pysnmp/mibs/` 里某次操作的预编译缓存;CI 全新环境无此缓存,`parse(['IP-MIB'])` 加载失败 → 22 ERROR + 1 FAILED。加入真实标准 MIB 源文件:`IP-MIB`(RFC 4293)+ `INET-ADDRESS-MIB`(RFC 4001,提供 `InetVersion` TC 依赖)
+
 ## [v0.8.1] - 2026-07-03
 
 ### 工程化基线
