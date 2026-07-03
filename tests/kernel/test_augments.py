@@ -67,5 +67,5 @@ def test_augmented_table_property_panel(root, qtbot):
         for r in range(panel._table.rowCount())
     ]
     # 标注来源(来自 ifXEntry)
-    assert any("索引构成" in l and "ifXEntry" in l for l in labels)
+    assert any("索引构成" in label and "ifXEntry" in label for label in labels)
     assert "索引列 1" in labels

@@ -58,8 +58,9 @@ class ImportService:
         report.loaded_modules = result.loaded_modules
         report.errors.extend(result.errors)
         if result.loaded_modules:
-            self._root = MibTreeBuilder(self._parser).build()
-            report.node_count = self._count(self._root)
+            builder = MibTreeBuilder(self._parser)
+            self._root = builder.build()
+            report.node_count = builder.node_count
         return report
 
     def get_root(self) -> MibNode:
@@ -103,6 +104,3 @@ class ImportService:
         name = path.name
         name = re.split(r"[.](txt|mib|my)$", name, flags=re.IGNORECASE)[0]
         return name
-
-    def _count(self, node: MibNode) -> int:
-        return 1 + sum(self._count(c) for c in node.children)

@@ -1,7 +1,7 @@
 """icons.py SVG 图标加载测试。"""
 from PySide6.QtGui import QIcon
 
-from hwtransmib.ui.icons import icon, _cache
+from hwtransmib.ui.icons import _cache, icon
 
 
 def test_icon_returns_qicon():

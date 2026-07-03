@@ -3,7 +3,9 @@ from PySide6.QtGui import QStandardItemModel
 from PySide6.QtWidgets import QSplitter, QTableWidget, QTreeView, QWidget
 
 from hwtransmib.ui.layout_persistence import (
-    apply_table_widths, apply_tree_widths, apply_detail_split,
+    apply_detail_split,
+    apply_table_widths,
+    apply_tree_widths,
 )
 
 

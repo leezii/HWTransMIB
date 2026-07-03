@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import logging
+
 from pysnmp.smi import error
 
 from hwtransmib.kernel.mib_parser import MibParser
@@ -22,12 +23,17 @@ class MibTreeBuilder:
 
     def __init__(self, parser: MibParser) -> None:
         self._parser = parser
+        # 最近一次 build() 构建的节点总数(含根)。build() 期间更新,供调用方
+        # 复用,避免对树再做一次递归计数。
+        self.node_count: int = 0
 
     def build(self) -> MibNode:
         """返回 OID 树根节点(iso / 1)。"""
         root = MibNode(oid="1", name="iso", node_type=NodeType.SUBTREE)
         view = self._parser.view
         node_cache: dict[str, MibNode] = {"1": root}
+        # 计数含根节点,与原 ImportService._count 语义一致
+        count = 1
 
         # 从 iso(1) 开始遍历所有节点
         oid, label, _ = view.get_first_node_name()
@@ -39,6 +45,8 @@ class MibTreeBuilder:
                 break
             if not self._add_node(oid, label, root, node_cache):
                 break
+            count += 1
+        self.node_count = count
         return root
 
     def _add_node(self, oid: tuple[int, ...], label: tuple[str, ...],
@@ -68,7 +76,10 @@ class MibTreeBuilder:
         return True
 
     def _probe(self, oid: tuple[int, ...]):
-        """探测节点属性。返回 (module, sym_obj, syntax, access, status, desc, units, index_specs)。"""
+        """探测节点属性。
+
+        返回 (module, sym_obj, syntax, access, status, desc, units, index_specs)。
+        """
         module = None
         sym = None
         syntax = access = status = desc = units = None

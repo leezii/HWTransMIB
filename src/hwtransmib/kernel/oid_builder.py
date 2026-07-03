@@ -139,7 +139,7 @@ class OidBuilder:
             except ValueError:
                 raise OidBuildError(
                     f"{spec.column_name} 需要整数,得到 {raw!r}"
-                )
+                ) from None
         # 字符串/IP/MAC 直接传字符串,PySnmp 按 INDEX syntax 编码
         return raw
 

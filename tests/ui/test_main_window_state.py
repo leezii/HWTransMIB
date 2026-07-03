@@ -413,11 +413,12 @@ def test_main_split_restores_when_saved_has_zero(make_window, qtbot):
     下次启动 setSizes([N, 0]) 把详情压成 0 高度,点详情按钮也看不到。
     修复:__init__ 恢复时防御 0 值(all(s > 0)),含 0 则不恢复,用默认 stretchFactor。
     """
+    # 直接构造一个预置损坏 config 的 MainWindow
+    import pathlib
+    import tempfile
+
     from hwtransmib.persistence.user_data import UserData
     from hwtransmib.ui.main_window import MainWindow
-    tmp = make_window  # 用工厂的 fixture 参数,但需自定义 base_dir
-    # 直接构造一个预置损坏 config 的 MainWindow
-    import tempfile, pathlib
     base = pathlib.Path(tempfile.mkdtemp())
     ud = UserData(base_dir=base)
     cfg = ud.config()

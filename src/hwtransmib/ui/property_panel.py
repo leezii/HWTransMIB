@@ -3,8 +3,13 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QHeaderView, QLabel, QPlainTextEdit, QTableWidget, QTableWidgetItem,
-    QVBoxLayout, QWidget,
+    QHeaderView,
+    QLabel,
+    QPlainTextEdit,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
 )
 
 from hwtransmib.kernel.model import MibNode, NodeType

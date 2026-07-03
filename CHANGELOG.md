@@ -2,6 +2,22 @@
 
 本项目所有显著变更记录在此。版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [v0.8.1] - 2026-07-03
+
+### 工程化基线
+
+#### 新增
+- **CI 测试工作流**:新增 `.github/workflows/test.yml`,push/PR 时在 Ubuntu 上运行 ruff lint + 全量 pytest(此前 CI 仅在打 tag 时构建,测试不拦截回归)
+- **ruff linter**:pyproject.toml 增加 ruff 配置(E/F/I/W/UP/B 规则集),dev 依赖加入 `ruff>=0.5`;清理 49 处问题(import 排序 22、未用 import 10、行长 5、模糊变量名 3、未用变量 3、死代码 1 等),`ruff check src tests` 全绿
+
+#### 优化
+- **过滤第三方弃用警告**:pytest `filterwarnings` 按 message 过滤 PySnmp/PySMI 的 camelCase 弃用 API 噪音(`importSymbols` 等),测试警告从 1955 降至 97(-95%),项目自身警告不再被淹没
+- **导入流程去重**:`MainWindow._on_import` 与 `_auto_reload_imports` 的重复逻辑(树装配 + 服务初始化 + 布局恢复)抽取为 `_apply_loaded_tree`,两入口共用
+- **节点计数复用**:`MibTreeBuilder.build()` 在构建期间顺手维护 `node_count` 属性,`ImportService` 直接读取,移除原先对整棵树的二次递归 `_count` 遍历
+
+#### 测试
+- **导入路径覆盖**:新增 `tests/ui/test_main_window_import.py`(7 个用例),覆盖手动导入成功/部分失败/全失败/取消、启动自动重载/跳过缺失文件/无记录。`main_window.py` 覆盖率 72% → 84%,总覆盖率 83% → 86%
+
 ## [v0.8.0] - 2026-07-03
 
 ### 修复

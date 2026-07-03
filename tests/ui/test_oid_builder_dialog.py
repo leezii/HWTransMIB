@@ -49,6 +49,7 @@ def test_column_invalid_input_shows_error(qtbot, setup):
 @pytest.fixture
 def ip_setup(fixtures_mibs_dir, tmp_path):
     from pathlib import Path
+
     from hwtransmib.persistence.user_data import UserData
     from hwtransmib.services.import_service import ImportService
     from hwtransmib.services.oid_build_service import OidBuildService

@@ -9,7 +9,7 @@ import time
 
 from hwtransmib.kernel.mib_parser import MibParser
 from hwtransmib.kernel.model import MibNode
-from hwtransmib.kernel.oid_builder import OidBuildError, OidBuilder
+from hwtransmib.kernel.oid_builder import OidBuilder
 from hwtransmib.persistence.user_data import UserData
 
 

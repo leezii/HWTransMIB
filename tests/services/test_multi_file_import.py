@@ -47,7 +47,6 @@ def test_import_order_independent(dep_dir):
         str(dep_dir / "MY-CHILD-MIB"),  # 先导入依赖方
         str(dep_dir / "MY-BASE-MIB"),
     ])
-    report = svc.import_files.__self__._import.import_files if False else None
     # 重新验证
     svc2 = ImportService()
     r = svc2.import_files([

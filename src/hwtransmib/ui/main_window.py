@@ -9,34 +9,54 @@
 """
 from __future__ import annotations
 
+import base64
 import logging
 from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QApplication, QDialog, QFileDialog, QGroupBox, QHBoxLayout, QLabel,
-    QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox,
-    QPushButton, QSplitter, QStackedWidget, QTableWidget,
-    QTabWidget, QTreeView, QVBoxLayout, QWidget,
+    QApplication,
+    QFileDialog,
+    QGroupBox,
+    QHBoxLayout,
+    QLabel,
+    QListWidget,
+    QListWidgetItem,
+    QMainWindow,
+    QMenu,
+    QMessageBox,
+    QPushButton,
+    QSplitter,
+    QStackedWidget,
+    QTableWidget,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
 )
 
-from hwtransmib.kernel.model import MibNode, NodeType
+from hwtransmib.kernel.model import MibNode
 from hwtransmib.kernel.string_templates import StringTemplateStore
 from hwtransmib.persistence.user_data import UserData
 from hwtransmib.services.import_service import ImportReport, ImportService
 from hwtransmib.services.oid_build_service import OidBuildService
 from hwtransmib.services.search_service import SearchService
-from hwtransmib.ui.mib_tree_model import MibTreeModel
 from hwtransmib.ui.detail_panels import (
-    PanelCallbacks, format_index, refresh_favorites, refresh_history,
-    on_fav_double_click, on_fav_context_menu, on_hist_double_click,
+    PanelCallbacks,
+    on_fav_context_menu,
+    on_fav_double_click,
     on_hist_context_menu,
+    on_hist_double_click,
+    refresh_favorites,
+    refresh_history,
 )
 from hwtransmib.ui.icons import icon
 from hwtransmib.ui.layout_persistence import (
-    apply_detail_split, apply_table_widths, apply_tree_widths,
+    apply_detail_split,
+    apply_table_widths,
+    apply_tree_widths,
 )
+from hwtransmib.ui.mib_tree_model import MibTreeModel
 from hwtransmib.ui.oid_builder_dialog import OidBuilderDialog
 from hwtransmib.ui.persistent_tree_view import PersistentTreeView
 from hwtransmib.ui.property_panel import PropertyPanel
@@ -65,6 +85,7 @@ class MainWindow(QMainWindow):
         # 窗口图标(部分平台需在窗口对象上设置)
         try:
             from PySide6.QtGui import QIcon
+
             from hwtransmib.ui.app import _app_icon_path
             icon_path = _app_icon_path()
             if icon_path:
@@ -152,7 +173,6 @@ class MainWindow(QMainWindow):
         cfg = self._ud.config()
         self._detail_btn.setChecked(cfg.get("detail_visible", True))
         if cfg.get("window_geometry"):
-            import base64
             self.restoreGeometry(
                 base64.b64decode(cfg["window_geometry"])
             )
@@ -177,24 +197,7 @@ class MainWindow(QMainWindow):
             return
         report = self._import.import_files(existing)
         if report.loaded_modules:
-            root = self._import.get_root()
-            self._model = MibTreeModel(root)
-            self._tree.setModel(self._model)
-            self._show_tree_page()
-            self._restore_expanded_state()
-            self._apply_column_widths()
-            self._apply_detail_split()
-            self._apply_fav_column_widths()
-            self._apply_hist_column_widths()
-            self._oid_svc = OidBuildService(
-                parser=self._import.get_parser(), root=root,
-                user_data=self._ud,
-            )
-            self._templates = StringTemplateStore(
-                self._ud.base_dir / "templates.json"
-            )
-            self._templates.reload()
-            self._search_svc = SearchService(root=root)
+            self._apply_loaded_tree(report, self._import.get_root())
             self._status.setText(
                 f"已重载 {len(report.loaded_modules)} 个 MIB · "
                 f"{report.node_count} 节点"
@@ -236,11 +239,13 @@ class MainWindow(QMainWindow):
         self._hist_view.setWordWrap(True)
         # 收藏表行级交互
         self._fav_view.cellDoubleClicked.connect(
-            lambda r, c: on_fav_double_click(self._fav_view, r, self._model, self._panel_cbs.select_node)
+            lambda r, c: on_fav_double_click(
+                self._fav_view, r, self._model, self._panel_cbs.select_node)
         )
         self._fav_view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self._fav_view.customContextMenuRequested.connect(
-            lambda pos: on_fav_context_menu(self._fav_view, pos, self, self._ud, self._panel_cbs)
+            lambda pos: on_fav_context_menu(
+                self._fav_view, pos, self, self._ud, self._panel_cbs)
         )
         # 历史表行级交互
         self._hist_view.cellDoubleClicked.connect(
@@ -248,7 +253,8 @@ class MainWindow(QMainWindow):
         )
         self._hist_view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self._hist_view.customContextMenuRequested.connect(
-            lambda pos: on_hist_context_menu(self._hist_view, pos, self, self._ud, self._model, self._panel_cbs)
+            lambda pos: on_hist_context_menu(
+                self._hist_view, pos, self, self._ud, self._model, self._panel_cbs)
         )
         self._tabs.addTab(self._fav_view, icon("star"), "收藏")
         self._tabs.addTab(self._hist_view, icon("history"), "历史")
@@ -369,7 +375,24 @@ class MainWindow(QMainWindow):
                 self, "导入失败", "无模块成功加载:\n" + "\n".join(report.errors)
             )
             return
-        root = self._import.get_root()
+        self._apply_loaded_tree(report, self._import.get_root())
+        self._ud.set_imports(paths)
+        self._refresh_favorites()
+        self._refresh_history()
+        self._status.setText(
+            f"已加载 {len(report.loaded_modules)} 个 MIB · "
+            f"{report.node_count} 节点"
+        )
+        if report.errors:
+            QMessageBox.warning(
+                self, "部分导入失败", "\n".join(report.errors)
+            )
+
+    def _apply_loaded_tree(self, report: ImportReport, root: MibNode) -> None:
+        """应用一次成功导入的结果:装配树模型 + 初始化服务 + 恢复布局。
+
+        _on_import(手动导入)与 _auto_reload_imports(启动自动重载)共用此逻辑。
+        """
         self._model = MibTreeModel(root)
         self._tree.setModel(self._model)
         self._show_tree_page()
@@ -386,17 +409,6 @@ class MainWindow(QMainWindow):
         )
         self._templates.reload()
         self._search_svc = SearchService(root=root)
-        self._ud.set_imports(paths)
-        self._refresh_favorites()
-        self._refresh_history()
-        self._status.setText(
-            f"已加载 {len(report.loaded_modules)} 个 MIB · "
-            f"{report.node_count} 节点"
-        )
-        if report.errors:
-            QMessageBox.warning(
-                self, "部分导入失败", "\n".join(report.errors)
-            )
 
     def _current_node(self) -> MibNode | None:
         idx = self._tree.currentIndex()
@@ -561,7 +573,6 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event) -> None:
         """关闭时持久化窗口状态:详情显隐、几何、分割比例、展开状态、列宽。"""
-        import base64
         cfg = self._ud.config()
         cfg["detail_visible"] = self._detail_btn.isChecked()
         # saveGeometry 返回 QByteArray,转 base64 字符串以便 JSON 序列化

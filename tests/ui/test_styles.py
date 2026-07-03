@@ -2,7 +2,7 @@
 from PySide6.QtWidgets import QApplication
 
 from hwtransmib.ui import styles as styles_mod
-from hwtransmib.ui.styles import apply_app_style, _resolve_qss, _read_theme
+from hwtransmib.ui.styles import _read_theme, _resolve_qss, apply_app_style
 
 
 def test_apply_app_style_does_not_crash(qtbot):

@@ -1,5 +1,4 @@
 """PropertyPanel 索引构成显示测试。"""
-import pytest
 
 from hwtransmib.kernel.model import IndexSpec, MibNode, NodeType
 from hwtransmib.ui.property_panel import PropertyPanel
@@ -72,7 +71,7 @@ def test_scalar_has_no_index_rows(qtbot):
     qtbot.addWidget(panel)
     panel.show_node(MibNode("1.3.6.1.2.1.1.1", "sysDescr", NodeType.SCALAR))
     labels = [panel._table.item(r, 0).text() for r in range(panel._table.rowCount())]
-    assert not any("索引" in l for l in labels)
+    assert not any("索引" in label for label in labels)
 
 
 def test_table_shows_child_row_index(qtbot):
@@ -87,7 +86,7 @@ def test_table_shows_child_row_index(qtbot):
     panel.show_node(table)
     labels = [panel._table.item(r, 0).text() for r in range(panel._table.rowCount())]
     # 标注来源行
-    assert any("索引构成" in l and "ifEntry" in l for l in labels)
+    assert any("索引构成" in label and "ifEntry" in label for label in labels)
     assert "索引列 1" in labels
 
 

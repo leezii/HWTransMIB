@@ -1,6 +1,7 @@
 """detail_panels.py 收藏/历史表交互测试。"""
 from PySide6.QtWidgets import QTableWidgetItem
-from hwtransmib.ui.detail_panels import format_index, PanelCallbacks
+
+from hwtransmib.ui.detail_panels import PanelCallbacks, format_index
 
 
 def test_format_index_empty():
@@ -19,6 +20,7 @@ def test_format_index_compound():
 def test_refresh_favorites_fills_table(qtbot):
     """refresh_favorites 把 items 填入表格。"""
     from PySide6.QtWidgets import QTableWidget
+
     from hwtransmib.ui.detail_panels import refresh_favorites
     table = QTableWidget(0, 2)
     qtbot.addWidget(table)
@@ -32,6 +34,7 @@ def test_refresh_favorites_fills_table(qtbot):
 def test_refresh_history_sorts_by_timestamp_desc(qtbot):
     """refresh_history 按 timestamp 倒序填充。"""
     from PySide6.QtWidgets import QTableWidget
+
     from hwtransmib.ui.detail_panels import refresh_history
     table = QTableWidget(0, 4)
     qtbot.addWidget(table)
@@ -64,6 +67,7 @@ def test_panel_callbacks_dataclass():
 def test_on_hist_double_click_copies_oid(qtbot):
     """历史表双击 → 复制 OID 列文本。"""
     from PySide6.QtWidgets import QTableWidget
+
     from hwtransmib.ui.detail_panels import on_hist_double_click
     table = QTableWidget(1, 4)
     qtbot.addWidget(table)
@@ -76,6 +80,7 @@ def test_on_hist_double_click_copies_oid(qtbot):
 def test_on_hist_double_click_no_item_safe(qtbot):
     """历史表双击空行(无 item)→ 安全返回,不抛异常。"""
     from PySide6.QtWidgets import QTableWidget
+
     from hwtransmib.ui.detail_panels import on_hist_double_click
     table = QTableWidget(1, 4)
     qtbot.addWidget(table)
@@ -86,6 +91,7 @@ def test_on_hist_double_click_no_item_safe(qtbot):
 def test_on_fav_double_click_selects_node(qtbot):
     """收藏表双击 → 通过 model 定位节点并回调 select_cb。"""
     from PySide6.QtWidgets import QTableWidget
+
     from hwtransmib.ui.detail_panels import on_fav_double_click
 
     class FakeIdx:
@@ -110,6 +116,7 @@ def test_on_fav_double_click_selects_node(qtbot):
 def test_on_fav_double_click_model_none_safe(qtbot):
     """model 为 None 时双击安全返回。"""
     from PySide6.QtWidgets import QTableWidget
+
     from hwtransmib.ui.detail_panels import on_fav_double_click
     table = QTableWidget(1, 2)
     qtbot.addWidget(table)
@@ -153,7 +160,8 @@ def _capture_menu(monkeypatch):
 
 def test_on_fav_context_menu_no_item_safe(qtbot, monkeypatch):
     """收藏右键在空区域(itemAt 返回 None)→ 安全返回,不建菜单。"""
-    from PySide6.QtWidgets import QTableWidget, QMenu
+    from PySide6.QtWidgets import QTableWidget
+
     from hwtransmib.ui.detail_panels import on_fav_context_menu
     table = QTableWidget(1, 2)
     qtbot.addWidget(table)
@@ -161,13 +169,13 @@ def test_on_fav_context_menu_no_item_safe(qtbot, monkeypatch):
     captured = _capture_menu(monkeypatch)
     # pos 在表格范围外(无行)
     from PySide6.QtCore import QPoint
-    on_fav_context_menu(table, QPoint(-1, -1), None, type("U", (), {"remove_favorite": lambda *a: None})(), cbs)
+    fake_ud = type("U", (), {"remove_favorite": lambda *a: None})()
+    on_fav_context_menu(table, QPoint(-1, -1), None, fake_ud, cbs)
     assert "menu" not in captured  # 未建菜单
 
 
 def _pos_at_row(table, row):
     """返回 table 内指定行中心的坐标(用于 itemAt 定位)。"""
-    from PySide6.QtCore import QPoint
     rect = table.visualItemRect(table.item(row, 1))
     return rect.center()
 

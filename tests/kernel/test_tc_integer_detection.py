@@ -8,8 +8,7 @@
 import pytest
 
 from hwtransmib.kernel.mib_parser import MibParser
-from hwtransmib.kernel.model import NodeType
-from hwtransmib.kernel.oid_builder import OidBuilder, OidBuildError
+from hwtransmib.kernel.oid_builder import OidBuilder
 from hwtransmib.kernel.tree_builder import MibTreeBuilder
 
 

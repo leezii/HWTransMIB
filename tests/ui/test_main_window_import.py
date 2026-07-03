@@ -1,0 +1,171 @@
+"""主窗口导入流程测试:_on_import(手动导入)与 _auto_reload_imports(启动重载)。
+
+覆盖此前 main_window.py 最低覆盖的两条核心路径:
+- 成功导入 → 装配树模型 + 初始化服务 + 状态栏更新
+- 部分失败(有 errors 但有 loaded_modules)→ 仍成功装配
+- 全失败(无 loaded_modules)→ 弹警告框,不装配树
+- 启动自动重载 → 预置 imports.json 时按记录重新导入
+- 启动无记录 → 无操作(空状态保持)
+
+QFileDialog / QMessageBox 用 monkeypatch 替换,避免真实弹窗阻塞。
+"""
+import pytest
+
+from hwtransmib.persistence.user_data import UserData
+from hwtransmib.services.import_service import ImportService
+from hwtransmib.ui.main_window import MainWindow
+
+
+@pytest.fixture
+def make_window(fixtures_mibs_dir, tmp_path):
+    """工厂:返回新窗口,UserData 指向临时目录,ImportService 含 fixture 路径。"""
+    def _make():
+        imp = ImportService(extra_sources=[str(fixtures_mibs_dir)])
+        return MainWindow(imp, UserData(base_dir=tmp_path))
+    return _make
+
+
+def _patch_dialog(monkeypatch, paths):
+    """替换 QFileDialog.getOpenFileNames 返回给定 paths。"""
+    from hwtransmib.ui import main_window as mw
+    monkeypatch.setattr(
+        mw.QFileDialog, "getOpenFileNames",
+        staticmethod(lambda *a, **k: (paths, "")),
+    )
+
+
+def _patch_message_box(monkeypatch):
+    """替换 QMessageBox.warning 为无操作,避免阻塞弹窗。记录是否被调用。"""
+    from hwtransmib.ui import main_window as mw
+    calls: list[tuple] = []
+
+    def _warning(parent, title, text):
+        calls.append((title, text))
+        return 0
+
+    monkeypatch.setattr(mw.QMessageBox, "warning", staticmethod(_warning))
+    return calls
+
+
+# ---- _on_import:手动导入 ----
+
+def test_on_import_success_assembles_tree(make_window, qtbot, fixtures_mibs_dir, monkeypatch):
+    """成功导入 → 树模型装配、服务初始化、imports 持久化、状态栏更新。
+
+    覆盖原 _on_import 主路径(此前未覆盖):_apply_loaded_tree 全流程。
+    """
+    w = make_window()
+    qtbot.addWidget(w)
+    if_mib = str(fixtures_mibs_dir / "IF-MIB")
+    _patch_dialog(monkeypatch, [if_mib])
+
+    # 初始状态:空状态页 + 无模型
+    assert w._tree_stack.currentIndex() == 0
+    assert w._model is None
+
+    w._on_import()
+
+    # 导入后:树页 + 模型/服务就绪
+    assert w._tree_stack.currentIndex() == 1
+    assert w._model is not None
+    assert w._oid_svc is not None
+    assert w._templates is not None
+    assert w._search_svc is not None
+    # imports 持久化
+    assert if_mib in w._ud.imports()["files"]
+    # 状态栏含"已加载"与节点数
+    assert "已加载" in w._status.text()
+    assert "节点" in w._status.text()
+
+
+def test_on_import_partial_failure_assembles(make_window, qtbot, fixtures_mibs_dir, monkeypatch):
+    """部分文件失败但有成功模块 → 仍装配树,并弹"部分导入失败"警告框。
+
+    混入一个不存在的文件触发 error,但 IF-MIB 仍成功。
+    """
+    w = make_window()
+    qtbot.addWidget(w)
+    calls = _patch_message_box(monkeypatch)
+    _patch_dialog(
+        monkeypatch,
+        [str(fixtures_mibs_dir / "IF-MIB"), "/nonexistent/FAKE-MIB.txt"],
+    )
+
+    w._on_import()
+
+    # IF-MIB 成功 → 树装配
+    assert w._model is not None
+    assert w._tree_stack.currentIndex() == 1
+    # 应弹出"部分导入失败"警告
+    assert any("部分导入失败" == title for title, _ in calls)
+
+
+def test_on_import_all_fail_shows_warning_and_no_tree(make_window, qtbot, monkeypatch):
+    """全部失败(无成功模块)→ 弹"导入失败",树保持空状态。
+
+    不存在的文件 + 损坏内容,均无法加载。
+    """
+    w = make_window()
+    qtbot.addWidget(w)
+    calls = _patch_message_box(monkeypatch)
+    _patch_dialog(monkeypatch, ["/nonexistent/NO-SUCH-MIB.txt"])
+
+    w._on_import()
+
+    # 无成功模块 → 不装配树,保持空状态页
+    assert w._model is None
+    assert w._tree_stack.currentIndex() == 0
+    # 弹"导入失败"
+    assert any("导入失败" == title for title, _ in calls)
+
+
+def test_on_import_cancel_does_nothing(make_window, qtbot, monkeypatch):
+    """用户取消文件选择(空 paths)→ 无操作,不报错。"""
+    w = make_window()
+    qtbot.addWidget(w)
+    _patch_dialog(monkeypatch, [])
+
+    before = w._status.text()
+    w._on_import()
+    assert w._status.text() == before
+    assert w._model is None
+
+
+# ---- _auto_reload_imports:启动自动重载 ----
+
+def test_auto_reload_imports_on_startup(make_window, qtbot, fixtures_mibs_dir, tmp_path):
+    """预置 imports.json → 启动时自动重载,树装配,状态栏显示"已重载"。"""
+    if_mib = str(fixtures_mibs_dir / "IF-MIB")
+    # 预置上次导入记录
+    ud = UserData(base_dir=tmp_path)
+    ud.set_imports([if_mib])
+
+    w = make_window()
+    qtbot.addWidget(w)
+
+    # __init__ 已触发自动重载
+    assert w._model is not None
+    assert w._tree_stack.currentIndex() == 1
+    assert "已重载" in w._status.text()
+    assert w._search_svc is not None
+
+
+def test_auto_reload_skips_missing_files(make_window, qtbot, tmp_path):
+    """imports.json 记录的文件已不存在 → 静默跳过,保持空状态。"""
+    ud = UserData(base_dir=tmp_path)
+    ud.set_imports(["/nonexistent/deleted-mib.txt"])
+
+    w = make_window()
+    qtbot.addWidget(w)
+
+    # 文件不存在 → 无重载,空状态保持
+    assert w._model is None
+    assert w._tree_stack.currentIndex() == 0
+
+
+def test_auto_reload_no_records_stays_empty(make_window, qtbot):
+    """无 imports 记录 → 启动后保持空状态(不触发导入)。"""
+    w = make_window()
+    qtbot.addWidget(w)
+    assert w._model is None
+    assert w._tree_stack.currentIndex() == 0
