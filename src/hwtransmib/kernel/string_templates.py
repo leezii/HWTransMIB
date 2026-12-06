@@ -1,7 +1,7 @@
 """OctetString 预填模板存储:按列 OID 精确查模板。
 
 模板可来自多个文件(按加载顺序,后加载覆盖先加载):随包分发的公共
-模板(kernel/data/templates.json)+ 用户自建模板(~/.hwtransmib/templates.json)。
+模板(kernel/data/templates.json)+ 用户自建模板(paths.data_dir()/templates.json)。
 文件缺失/损坏/非 UTF-8 均只跳过该来源,返回已加载的部分,不抛异常。
 """
 from __future__ import annotations

@@ -12,6 +12,7 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from hwtransmib.logging_setup import install_excepthook, setup_logging
+from hwtransmib.paths import compiled_cache_dir
 from hwtransmib.persistence.user_data import UserData
 from hwtransmib.services.import_service import ImportService
 from hwtransmib.ui.main_window import MainWindow
@@ -36,11 +37,11 @@ def _app_icon_path() -> str | None:
 
 def _compile_cache_dir() -> Path:
     """编译产物持久缓存目录(跨进程复用标准 MIB 编译结果)。"""
-    return Path.home() / ".hwtransmib" / "compiled"
+    return compiled_cache_dir()
 
 
 def main() -> int:
-    # 单实例保护:已有实例在运行则直接退出,避免并发覆盖 ~/.hwtransmib 配置
+    # 单实例保护:已有实例在运行则直接退出,避免并发覆盖用户配置
     instance = SingleInstance()
     if not instance.acquire():
         return 0

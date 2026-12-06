@@ -1,6 +1,6 @@
 """用户数据管理:config/imports/favorites/history 四个 JSON 存储。
 
-存储位置: ~/.hwtransmib/ (或测试时指定的 base_dir)。
+存储位置: paths.data_dir()(或测试时指定的 base_dir)。
 favorites 按 oid 去重,history 为 LRU(上限可配)。
 """
 from __future__ import annotations
@@ -8,6 +8,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from hwtransmib import paths
 from hwtransmib.persistence.json_store import JsonStore
 
 _DEFAULT_HISTORY_LIMIT = 200
@@ -18,7 +19,7 @@ class UserData:
 
     def __init__(self, base_dir: Path | None = None,
                  history_limit: int = _DEFAULT_HISTORY_LIMIT) -> None:
-        self._base = Path(base_dir) if base_dir else Path.home() / ".hwtransmib"
+        self._base = Path(base_dir) if base_dir else paths.data_dir()
         self._limit = history_limit
         self._config = JsonStore(self._base / "config.json", {
             "window_geometry": None,
@@ -37,7 +38,7 @@ class UserData:
 
     @property
     def base_dir(self) -> Path:
-        """用户数据目录(~/.hwtransmib)。供外部拼资源路径,如模板文件。"""
+        """用户数据目录(paths.data_dir())。供外部拼资源路径,如模板文件。"""
         return self._base
 
     # --- config ---

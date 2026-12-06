@@ -72,8 +72,10 @@ def test_bundle_starts_and_logs(tmp_path: Path) -> None:
             f"{process.poll()})。\nstderr:\n{process.stderr.read() if process.stderr else ''}"
         )
 
-        log_path = home / ".hwtransmib" / "hwtransmib.log"
-        assert log_path.exists(), "启动后未生成日志文件,可能未进入应用初始化流程"
+        # 日志目录随平台/旧目录兼容变化,直接搜索即可
+        log_files = list(home.rglob("hwtransmib.log"))
+        assert log_files, "启动后未生成日志文件,可能未进入应用初始化流程"
+        log_path = log_files[0]
         log_text = log_path.read_text(encoding="utf-8", errors="replace")
         assert "Traceback" not in log_text, f"启动日志出现异常:\n{log_text[-2000:]}"
     finally:

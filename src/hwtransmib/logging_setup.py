@@ -1,4 +1,4 @@
-"""日志初始化:写入 ~/.hwtransmib/hwtransmib.log(滚动),并安装全局异常钩子。
+"""""日志初始化:写入用户数据目录下的 hwtransmib.log(滚动),并安装全局异常钩子。""
 
 打包产物为 windowed 模式(无控制台),stderr 不可见,因此把关键日志与未捕获
 异常落到用户数据目录,便于用户反馈问题。日志初始化是幂等的:重复调用不会
@@ -13,6 +13,8 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from types import TracebackType
 
+from hwtransmib import paths
+
 LOG_FILENAME = "hwtransmib.log"
 _MAX_BYTES = 1_000_000
 _BACKUP_COUNT = 3
@@ -21,8 +23,8 @@ _LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
 
 
 def default_log_path(base_dir: Path | None = None) -> Path:
-    """返回日志文件路径(默认 ~/.hwtransmib/hwtransmib.log)。"""
-    base = Path(base_dir) if base_dir else Path.home() / ".hwtransmib"
+    """返回日志文件路径(默认在 paths.data_dir() 下)。"""
+    base = Path(base_dir) if base_dir else paths.data_dir()
     return base / LOG_FILENAME
 
 
