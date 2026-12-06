@@ -112,17 +112,19 @@ class OidBuilder:
         """判断索引列是否应为整数。
 
         优先用 IndexSpec.is_integer(基于 PySnmp 基类链,准确覆盖 TC 包装
-        类型如 InetVersion/InterfaceIndex);回退到 syntax 名子串匹配 +
-        输入 isdigit 兜底(兼容 is_integer 未填充的旧数据)。
+        类型如 InetVersion/InterfaceIndex)。is_integer 为 False 表示已确定
+        是非整数列(如 DisplayString),此时纯数字输入也必须按字符串编码;
+        只有 is_integer 缺失(旧数据)时才用 syntax 名与输入形态兜底。
         """
-        # 优先:基类判断结果(准确)
-        if getattr(spec, "is_integer", False):
+        is_integer = getattr(spec, "is_integer", None)
+        if is_integer is True:
             return True
-        # 回退:syntax 名子串匹配
+        if is_integer is False:
+            return False
+        # 兜底:is_integer 未填充的旧数据
         syntax = (spec.syntax or "").upper()
         if "INT" in syntax or "INTEGER" in syntax:
             return True
-        # 兜底:输入是纯数字时按整数处理
         return raw.lstrip("-").isdigit()
 
     def _coerce(self, spec, raw: str):

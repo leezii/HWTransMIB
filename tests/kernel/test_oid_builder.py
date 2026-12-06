@@ -6,7 +6,7 @@
 import pytest
 
 from hwtransmib.kernel.mib_parser import MibParser
-from hwtransmib.kernel.model import NodeType
+from hwtransmib.kernel.model import IndexSpec, NodeType
 from hwtransmib.kernel.oid_builder import OidBuilder, OidBuildError
 from hwtransmib.kernel.tree_builder import MibTreeBuilder
 
@@ -193,3 +193,73 @@ def test_non_enum_integer_rejection_unchanged(ip_builder):
         "ipIfStatsIfIndex": "abc",  # 无枚举列,非数字
     })
     assert any("需要整数" in e for e in errors)
+
+
+@pytest.fixture
+def community_builder(fixtures_mibs_dir):
+    """SNMP-COMMUNITY-MIB:snmpCommunityTable 以 DisplayString 为索引。"""
+    parser = MibParser(extra_sources=[str(fixtures_mibs_dir)])
+    parser.parse(["SNMP-COMMUNITY-MIB"])
+    root = MibTreeBuilder(parser).build()
+    return OidBuilder(parser=parser, root=root)
+
+
+def test_string_index_numeric_input_encoded_as_string(community_builder):
+    """DisplayString 索引输入 "100" 必须按 OCTET STRING 编码,不能转成整数。
+
+    v0.8.x 的 isdigit 兜底会把 "100" 变成 int,PySnmp 按定长字符串编码 100 个
+    字节,直接抛 ValueConstraintError;即便能编码也会得到错误 OID。
+    """
+    node = _find(community_builder._root, "1.3.6.1.6.3.18.1.1.1.2")
+    row = _find(community_builder._root, "1.3.6.1.6.3.18.1.1.1")
+    assert row.index_specs[0].is_integer is False
+
+    result = community_builder.build(node, {"snmpCommunityIndex": "100"})
+
+    # IMPLIED 索引不写长度前缀,直接是 ASCII 49 48 48
+    assert result == "1.3.6.1.6.3.18.1.1.1.2.49.48.48"
+
+
+def test_string_index_text_input_still_encoded(community_builder):
+    """非数字字符串索引导向保持原行为(回归保护)。"""
+    node = _find(community_builder._root, "1.3.6.1.6.3.18.1.1.1.2")
+    result = community_builder.build(node, {"snmpCommunityIndex": "public"})
+    assert result == "1.3.6.1.6.3.18.1.1.1.2.112.117.98.108.105.99"
+
+
+def test_looks_integer_known_false_ignores_digits(builder):
+    """已知非整数列(is_integer=False)的纯数字输入仍按字符串处理。"""
+    spec = IndexSpec(
+        column_name="snmpCommunityIndex",
+        column_oid="1.3.6.1.6.3.18.1.1.1.1",
+        implied=True,
+        syntax="SnmpAdminString",
+        is_integer=False,
+    )
+    assert builder._looks_integer(spec, "100") is False
+    assert builder._coerce(spec, "100") == "100"
+
+
+def test_looks_integer_legacy_missing_flag_still_uses_digits(builder):
+    """is_integer 缺失(旧数据/None)时保留 isdigit 兜底。"""
+    spec = IndexSpec(
+        column_name="legacy",
+        column_oid="1.3.6.1.2.1.1.1",
+        implied=False,
+        syntax="DisplayString",
+        is_integer=None,  # type: ignore[arg-type]
+    )
+    assert builder._looks_integer(spec, "100") is True
+    assert builder._coerce(spec, "100") == 100
+
+
+def test_looks_integer_true_column_still_coerces(builder):
+    spec = IndexSpec(
+        column_name="ifIndex",
+        column_oid="1.3.6.1.2.1.2.2.1.1",
+        implied=False,
+        syntax="InterfaceIndex",
+        is_integer=True,
+    )
+    assert builder._looks_integer(spec, "100") is True
+    assert builder._coerce(spec, "100") == 100
