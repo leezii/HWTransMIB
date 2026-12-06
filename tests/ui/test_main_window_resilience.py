@@ -60,6 +60,7 @@ def test_current_index_change_updates_property_panel(
     qtbot.addWidget(w)
     _patch_dialog(monkeypatch, [str(fixtures_mibs_dir / "IF-MIB")])
     w._on_import()
+    qtbot.waitUntil(lambda: w._model is not None, timeout=20000)
 
     assert w._model is not None
     idx = w._model.index_from_oid(IF_DESCR_OID)
@@ -78,12 +79,13 @@ def test_import_exception_shows_error_and_keeps_empty_state(
     _patch_dialog(monkeypatch, ["/fake/broken-mib.txt"])
     calls = _patch_critical(monkeypatch)
 
-    def _raise(_paths):
+    def _raise(_paths, **kwargs):
         raise RuntimeError("boom-import")
 
     monkeypatch.setattr(w._import, "import_files", _raise)
 
     w._on_import()  # 不应抛异常
+    qtbot.waitUntil(lambda: bool(calls), timeout=20000)
 
     assert calls, "应弹出错误提示"
     title, text = calls[0]
@@ -102,7 +104,7 @@ def test_auto_reload_exception_does_not_crash(
     ud.set_imports([if_mib])
     imp = ImportService(extra_sources=[str(fixtures_mibs_dir)])
 
-    def _raise(_paths):
+    def _raise(_paths, **kwargs):
         raise RuntimeError("boom-reload")
 
     monkeypatch.setattr(imp, "import_files", _raise)
@@ -110,8 +112,8 @@ def test_auto_reload_exception_does_not_crash(
     w = MainWindow(imp, ud)  # 不应抛异常
     qtbot.addWidget(w)
 
+    qtbot.waitUntil(lambda: "失败" in w._status.text(), timeout=20000)
     assert w._model is None
-    assert "失败" in w._status.text()
 
 
 # ---- 收藏/复制/跳转/构造 等交互路径 ----
@@ -155,6 +157,7 @@ def test_jump_to_oid_selects_node_after_import(
     qtbot.addWidget(w)
     _patch_dialog(monkeypatch, [str(fixtures_mibs_dir / "IF-MIB")])
     w._on_import()
+    qtbot.waitUntil(lambda: w._model is not None, timeout=20000)
 
     w._jump_to_oid(IF_DESCR_OID)
 
@@ -184,6 +187,7 @@ def test_open_builder_invokes_dialog(
     qtbot.addWidget(w)
     _patch_dialog(monkeypatch, [str(fixtures_mibs_dir / "IF-MIB")])
     w._on_import()
+    qtbot.waitUntil(lambda: w._model is not None, timeout=20000)
 
     node = w._model.node_from_index(w._model.index_from_oid(IF_DESCR_OID))
     assert node is not None

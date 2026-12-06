@@ -118,6 +118,7 @@ def test_tree_context_menu_released(
     qtbot.addWidget(w)
     _patch_dialog(monkeypatch, [str(fixtures_mibs_dir / "IF-MIB")])
     w._on_import()
+    qtbot.waitUntil(lambda: w._model is not None, timeout=20000)
 
     idx = w._model.index_from_oid(IF_DESCR_OID)
     monkeypatch.setattr(w._tree, "indexAt", lambda pos: idx)
@@ -149,6 +150,7 @@ def test_builder_dialog_released(
     qtbot.addWidget(w)
     _patch_dialog(monkeypatch, [str(fixtures_mibs_dir / "IF-MIB")])
     w._on_import()
+    qtbot.waitUntil(lambda: w._model is not None, timeout=20000)
     node = w._model.node_from_index(w._model.index_from_oid(IF_DESCR_OID))
 
     w._open_builder(node)
@@ -200,7 +202,9 @@ def test_import_dialog_reuses_last_dir(
     qtbot.addWidget(w)
 
     w._on_import()
+    qtbot.waitUntil(lambda: not w._import_running, timeout=20000)
     w._on_import()
+    qtbot.waitUntil(lambda: not w._import_running, timeout=20000)
 
     assert dirs[0] == ""
     assert dirs[1] == str(fixtures_mibs_dir)

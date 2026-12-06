@@ -64,6 +64,7 @@ def test_on_import_success_assembles_tree(make_window, qtbot, fixtures_mibs_dir,
     assert w._model is None
 
     w._on_import()
+    qtbot.waitUntil(lambda: w._model is not None, timeout=20000)
 
     # 导入后:树页 + 模型/服务就绪
     assert w._tree_stack.currentIndex() == 1
@@ -92,6 +93,10 @@ def test_on_import_partial_failure_assembles(make_window, qtbot, fixtures_mibs_d
     )
 
     w._on_import()
+    qtbot.waitUntil(
+        lambda: w._model is not None and any(t == "部分导入失败" for t, _ in calls),
+        timeout=20000,
+    )
 
     # IF-MIB 成功 → 树装配
     assert w._model is not None
@@ -111,6 +116,7 @@ def test_on_import_all_fail_shows_warning_and_no_tree(make_window, qtbot, monkey
     _patch_dialog(monkeypatch, ["/nonexistent/NO-SUCH-MIB.txt"])
 
     w._on_import()
+    qtbot.waitUntil(lambda: bool(calls), timeout=20000)
 
     # 无成功模块 → 不装配树,保持空状态页
     assert w._model is None
@@ -143,7 +149,8 @@ def test_auto_reload_imports_on_startup(make_window, qtbot, fixtures_mibs_dir, t
     w = make_window()
     qtbot.addWidget(w)
 
-    # __init__ 已触发自动重载
+    # 自动重载在事件循环中执行(不阻塞窗口构造)
+    qtbot.waitUntil(lambda: w._model is not None, timeout=20000)
     assert w._model is not None
     assert w._tree_stack.currentIndex() == 1
     assert "已重载" in w._status.text()
@@ -157,6 +164,7 @@ def test_auto_reload_skips_missing_files(make_window, qtbot, tmp_path):
 
     w = make_window()
     qtbot.addWidget(w)
+    qtbot.wait(100)  # 让单次定时器触发
 
     # 文件不存在 → 无重载,空状态保持
     assert w._model is None
@@ -187,6 +195,7 @@ def _write_templates(path, entries):
 def _import_if_mib(w, fixtures_mibs_dir, monkeypatch):
     _patch_dialog(monkeypatch, [str(fixtures_mibs_dir / "IF-MIB")])
     w._on_import()
+    qtbot_import_done(w)
 
 
 def test_default_bundled_templates_path_resolved(make_window, qtbot):
@@ -266,3 +275,88 @@ def test_missing_user_templates_falls_back_to_builtin(
 
     assert w._templates is not None
     assert w._templates.lookup(IF_DESCR_OID) == "builtin-value"
+
+
+def qtbot_import_done(window, timeout: int = 20000) -> None:
+    """等待窗口当前的异步导入任务结束。"""
+    from PySide6.QtTest import QTest
+
+    QTest.qWait(0)
+    deadline = timeout
+    while window._import_running and deadline > 0:
+        QTest.qWait(10)
+        deadline -= 10
+    assert not window._import_running, "导入任务超时未结束"
+
+
+# ---- 异步导入 ----
+
+def test_import_runs_off_ui_thread(
+    make_window, qtbot, fixtures_mibs_dir, monkeypatch
+):
+    """导入解析必须在线程池执行,避免大 MIB 包阻塞 UI。"""
+    import threading
+
+    w = make_window()
+    qtbot.addWidget(w)
+    seen: dict[str, object] = {}
+    original = w._import.import_files
+
+    def spy(paths, **kwargs):
+        seen["thread"] = threading.current_thread()
+        return original(paths, **kwargs)
+
+    monkeypatch.setattr(w._import, "import_files", spy)
+
+    w._import_paths([str(fixtures_mibs_dir / "IF-MIB")])
+
+    qtbot.waitUntil(lambda: w._model is not None, timeout=20000)
+    assert seen["thread"] is not threading.main_thread()
+
+
+def test_import_shows_progress_dialog_then_closes(
+    make_window, qtbot, fixtures_mibs_dir
+):
+    """手动导入期间显示进度条,完成后关闭。"""
+    w = make_window()
+    qtbot.addWidget(w)
+
+    w._import_paths([str(fixtures_mibs_dir / "IF-MIB")])
+
+    assert w._import_progress_dialog is not None, "导入开始后应出现进度条"
+    qtbot.waitUntil(lambda: w._import_progress_dialog is None, timeout=20000)
+    assert w._model is not None
+
+
+def test_cancelled_import_reports_status(make_window, qtbot):
+    """取消后的导入结果不再弹错误框,状态栏提示已取消。"""
+    from hwtransmib.services.import_service import ImportReport
+
+    w = make_window()
+    qtbot.addWidget(w)
+    w._import_running = True
+    w._import_auto = False
+    w._import_cancel.set()
+
+    w._on_import_finished(ImportReport(errors=["导入已取消"]))
+
+    assert "已取消导入" in w._status.text()
+    assert not w._import_running
+
+
+def test_startup_reload_is_deferred(fixtures_mibs_dir, tmp_path, qtbot):
+    """构造窗口时不应同步解析 MIB(回重载放到事件循环之后)。"""
+    from hwtransmib.ui.main_window import MainWindow as _MW
+
+    if_mib = str(fixtures_mibs_dir / "IF-MIB")
+    ud = UserData(base_dir=tmp_path)
+    ud.set_imports([if_mib])
+    imp = ImportService(extra_sources=[str(fixtures_mibs_dir)])
+
+    w = _MW(imp, ud)
+    qtbot.addWidget(w)
+
+    # 构造期间不得同步完成解析
+    assert w._model is None
+
+    qtbot.waitUntil(lambda: w._model is not None, timeout=20000)

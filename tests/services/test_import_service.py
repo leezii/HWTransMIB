@@ -1,4 +1,6 @@
 """ImportService 测试:从文件路径解析 MIB 并构建树。"""
+from pathlib import Path
+
 import pytest
 
 from hwtransmib.services.import_service import ImportReport, ImportService
@@ -46,3 +48,32 @@ def test_import_multiple_files(service, fixtures_mibs_dir):
     ])
     assert "IF-MIB" in report.loaded_modules
     assert "SNMPv2-MIB" in report.loaded_modules
+
+
+def test_import_reports_progress_per_file(service, fixtures_mibs_dir):
+    """每个文件解析前回调一次 (index, total, path),供 UI 进度条使用。"""
+    events: list[tuple[int, int, str]] = []
+    paths = [
+        str(fixtures_mibs_dir / "IF-MIB"),
+        str(fixtures_mibs_dir / "SNMPv2-MIB"),
+    ]
+
+    report = service.import_files(
+        paths,
+        progress=lambda index, total, name: events.append((index, total, name)),
+    )
+
+    assert report.loaded_modules
+    assert [(i, t) for i, t, _ in events] == [(0, 2), (1, 2)]
+    assert [Path(name).name for _, _, name in events] == ["IF-MIB", "SNMPv2-MIB"]
+
+
+def test_import_can_be_cancelled_between_files(service, fixtures_mibs_dir):
+    """取消后不再解析后续文件,报告里标记取消且无模块加载。"""
+    report = service.import_files(
+        [str(fixtures_mibs_dir / "IF-MIB")],
+        cancelled=lambda: True,
+    )
+
+    assert report.loaded_modules == []
+    assert any("取消" in error for error in report.errors)

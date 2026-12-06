@@ -9,12 +9,18 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from hwtransmib.kernel.mib_parser import MibParser
 from hwtransmib.kernel.model import MibNode
 from hwtransmib.kernel.tree_builder import MibTreeBuilder
+
+#: 进度回调:(已处理序号, 总数, 当前文件路径)
+ProgressCallback = Callable[[int, int, str], None]
+#: 取消检查:返回 True 表示放弃后续文件
+CancelCheck = Callable[[], bool]
 
 
 @dataclass
@@ -35,7 +41,18 @@ class ImportService:
         self._parser: MibParser | None = None
         self._root: MibNode | None = None
 
-    def import_files(self, file_paths: list[str]) -> ImportReport:
+    def import_files(
+        self,
+        file_paths: list[str],
+        *,
+        progress: ProgressCallback | None = None,
+        cancelled: CancelCheck | None = None,
+    ) -> ImportReport:
+        """导入给定文件。
+
+        progress 在每个文件解析前回调 (index, total, path);
+        cancelled 返回 True 时停止处理后续文件(已在进行的解析无法中断)。
+        """
         report = ImportReport()
         source_dirs: set[str] = set(self._sources)
         module_names: list[str] = []
@@ -43,11 +60,19 @@ class ImportService:
         # 提供内容,绕开 PySMI FileReader 的文件名匹配(文件名常≠模块名)。
         module_contents: dict[str, str] = {}
         module_mtimes: dict[str, float] = {}
+
+        existing = [Path(fp) for fp in file_paths if Path(fp).exists()]
         for fp in file_paths:
-            path = Path(fp)
-            if not path.exists():
+            if not Path(fp).exists():
                 report.errors.append(f"文件不存在: {fp}")
-                continue
+
+        total = len(existing)
+        for index, path in enumerate(existing):
+            if cancelled is not None and cancelled():
+                report.errors.append("导入已取消")
+                break
+            if progress is not None:
+                progress(index, total, str(path))
             source_dirs.add(str(path.parent))
             name, content, mtime = self._extract_module(path)
             module_names.append(name)

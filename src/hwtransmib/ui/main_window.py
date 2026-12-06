@@ -11,9 +11,18 @@ from __future__ import annotations
 
 import base64
 import logging
+import threading
 from pathlib import Path
 
-from PySide6.QtCore import QMimeData, QObject, QRunnable, Qt, QThreadPool, Signal
+from PySide6.QtCore import (
+    QMimeData,
+    QObject,
+    QRunnable,
+    Qt,
+    QThreadPool,
+    QTimer,
+    Signal,
+)
 from PySide6.QtGui import (
     QAction,
     QDragEnterEvent,
@@ -33,6 +42,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMenu,
     QMessageBox,
+    QProgressDialog,
     QPushButton,
     QSplitter,
     QStackedWidget,
@@ -73,6 +83,44 @@ from hwtransmib.ui.resources import resource_dir
 from hwtransmib.ui.search_box import SearchBox
 
 logger = logging.getLogger(__name__)
+
+
+class _ImportSignals(QObject):
+    """导入任务回主线程的信号载体(由窗口持有)。"""
+
+    progress = Signal(int, int, str)
+    finished = Signal(object)  # ImportReport
+    failed = Signal(str)
+
+
+class _ImportTask(QRunnable):
+    """在线程池中执行一次 MIB 导入,避免解析期间 UI 假死。"""
+
+    def __init__(
+        self,
+        service: ImportService,
+        paths: list[str],
+        signals: _ImportSignals,
+        cancel_event: threading.Event,
+    ) -> None:
+        super().__init__()
+        self._service = service
+        self._paths = paths
+        self._signals = signals
+        self._cancel_event = cancel_event
+
+    def run(self) -> None:
+        try:
+            report = self._service.import_files(
+                self._paths,
+                progress=self._signals.progress.emit,
+                cancelled=self._cancel_event.is_set,
+            )
+        except Exception as exc:  # 解析异常经信号转为主线程提示
+            logger.exception("导入 MIB 失败")
+            self._signals.failed.emit(str(exc))
+            return
+        self._signals.finished.emit(report)
 
 
 class _SearchSignals(QObject):
@@ -165,6 +213,18 @@ class MainWindow(QMainWindow):
         self._search_pool.setMaxThreadCount(1)
         self._search_signals = _SearchSignals(self)
         self._search_signals.finished.connect(self._on_search_finished)
+        # 导入同样在线程池执行;进度经信号回主线程
+        self._import_pool = QThreadPool(self)
+        self._import_pool.setMaxThreadCount(1)
+        self._import_signals = _ImportSignals(self)
+        self._import_signals.progress.connect(self._on_import_progress)
+        self._import_signals.finished.connect(self._on_import_finished)
+        self._import_signals.failed.connect(self._on_import_failed)
+        self._import_cancel = threading.Event()
+        self._import_running = False
+        self._import_auto = False
+        self._import_paths_pending: list[str] = []
+        self._import_progress_dialog: QProgressDialog | None = None
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -243,8 +303,9 @@ class MainWindow(QMainWindow):
             )
         if cfg.get("split_sizes") and all(s > 0 for s in cfg["split_sizes"]):
             self._splitter.setSizes(cfg["split_sizes"])
-        # 启动自动重载上次导入的 MIB(规格第 7 节)
-        self._auto_reload_imports()
+        # 启动自动重载上次导入的 MIB(规格第 7 节)。放到事件循环里做,
+        # 让窗口先显示,避免大 MIB 包导致"双击图标后几秒无反应"。
+        QTimer.singleShot(0, self._auto_reload_imports)
         self._refresh_favorites()
         self._apply_column_widths()
         self._apply_detail_split()
@@ -253,26 +314,14 @@ class MainWindow(QMainWindow):
         self._refresh_history()
 
     def _auto_reload_imports(self) -> None:
-        """启动时自动重新导入上次记录的 MIB 文件。"""
+        """启动时自动重新导入上次记录的 MIB 文件(异步,不阻塞窗口显示)。"""
         files = self._ud.imports().get("files", [])
         if not files:
             return
         existing = [f for f in files if Path(f).exists()]
         if not existing:
             return
-        try:
-            report = self._import.import_files(existing)
-        except Exception:
-            # 自动重载失败不应阻断启动(日志落盘供排查)
-            logger.exception("启动自动重载 MIB 失败")
-            self._status.setText("自动重载失败,请手动导入")
-            return
-        if report.loaded_modules:
-            self._apply_loaded_tree(report, self._import.get_root())
-            self._status.setText(
-                f"已重载 {len(report.loaded_modules)} 个 MIB · "
-                f"{report.node_count} 节点"
-            )
+        self._start_import(existing, auto=True)
 
     def _build_legend(self) -> QWidget:
         """节点类型图例栏:6 种图标 + 文字说明。"""
@@ -450,22 +499,90 @@ class MainWindow(QMainWindow):
         self._import_paths(paths)
 
     def _import_paths(self, paths: list[str]) -> None:
-        """导入给定文件路径(对话框/拖拽共用),成功后记忆目录。"""
-        try:
-            report: ImportReport = self._import.import_files(paths)
-        except Exception as exc:
-            logger.exception("导入 MIB 失败")
-            QMessageBox.critical(
-                self, "导入失败",
-                f"导入过程中发生异常:\n{exc}\n\n详情见日志:{default_log_path()}",
-            )
+        """导入给定文件路径(对话框/拖拽共用),异步执行。"""
+        self._start_import(paths, auto=False)
+
+    def _start_import(self, paths: list[str], *, auto: bool) -> None:
+        """派发导入任务;同一时刻只允许一个导入在跑。"""
+        if not paths:
             return
+        if self._import_running:
+            self._status.setText("正在导入中,请稍候…")
+            return
+        self._import_running = True
+        self._import_auto = auto
+        self._import_paths_pending = list(paths)
+        self._import_cancel.clear()
+        if auto:
+            self._status.setText("正在重载上次导入的 MIB…")
+        else:
+            self._status.setText("正在导入 MIB…")
+            dialog = QProgressDialog(
+                "正在解析 MIB…", "取消", 0, max(1, len(paths)), self
+            )
+            dialog.setWindowTitle("导入 MIB")
+            dialog.setWindowModality(Qt.WindowModality.WindowModal)
+            dialog.setMinimumDuration(0)
+            dialog.setAutoClose(False)
+            dialog.setAutoReset(False)
+            dialog.canceled.connect(self._on_import_cancelled)
+            dialog.show()
+            self._import_progress_dialog = dialog
+        self._import_pool.start(
+            _ImportTask(
+                self._import, list(paths), self._import_signals, self._import_cancel
+            )
+        )
+
+    def _on_import_progress(self, index: int, total: int, path: str) -> None:
+        """导入进度:手动导入更新进度条,自动重载只更新状态栏。"""
+        name = Path(path).name
+        dialog = self._import_progress_dialog
+        if dialog is not None:
+            dialog.setMaximum(max(1, total))
+            dialog.setValue(index)
+            dialog.setLabelText(f"正在解析:{name}")
+        elif self._import_auto:
+            self._status.setText(f"正在重载:{name}")
+
+    def _on_import_cancelled(self) -> None:
+        """用户点击取消:置位取消标志,当前文件解析完后停止。"""
+        if not self._import_running:
+            return
+        self._import_cancel.set()
+        self._status.setText("正在取消导入…")
+
+    def _on_import_finished(self, report: ImportReport) -> None:
+        """导入任务完成:在主线程装配树并按结果提示。"""
+        # 先取取消状态再关对话框:关闭 QProgressDialog 会补发 canceled,
+        # 若先关会把正常完成误判成"已取消"。
+        cancelled = self._import_cancel.is_set()
+        self._import_running = False
+        self._close_import_progress()
+        auto = self._import_auto
+        paths = self._import_paths_pending
+
+        if not auto and cancelled:
+            self._status.setText("已取消导入")
+            return
+
         if not report.loaded_modules:
-            QMessageBox.warning(
-                self, "导入失败", "无模块成功加载:\n" + "\n".join(report.errors)
+            if auto:
+                self._status.setText("自动重载失败,请手动导入")
+            else:
+                QMessageBox.warning(
+                    self, "导入失败",
+                    "无模块成功加载:\n" + "\n".join(report.errors),
+                )
+            return
+
+        self._apply_loaded_tree(report, self._import.get_root())
+        if auto:
+            self._status.setText(
+                f"已重载 {len(report.loaded_modules)} 个 MIB · "
+                f"{report.node_count} 节点"
             )
             return
-        self._apply_loaded_tree(report, self._import.get_root())
         self._ud.set_imports(paths)
         self._remember_import_dir(paths)
         self._refresh_favorites()
@@ -478,6 +595,27 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(
                 self, "部分导入失败", "\n".join(report.errors)
             )
+
+    def _on_import_failed(self, message: str) -> None:
+        """导入任务抛异常:关闭进度条并提示。"""
+        self._import_running = False
+        self._close_import_progress()
+        if self._import_auto:
+            self._status.setText("自动重载失败,请手动导入")
+            return
+        QMessageBox.critical(
+            self, "导入失败",
+            f"导入过程中发生异常:\n{message}"
+            f"\n\n详情见日志:{default_log_path()}",
+        )
+
+    def _close_import_progress(self) -> None:
+        """关闭并释放进度条(可重复调用)。"""
+        dialog = self._import_progress_dialog
+        self._import_progress_dialog = None
+        if dialog is not None:
+            dialog.close()
+            dialog.deleteLater()
 
     def _remember_import_dir(self, paths: list[str]) -> None:
         """记录首个导入文件所在目录,供下次文件对话框定位。"""
