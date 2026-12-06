@@ -2,7 +2,7 @@
 
 本项目所有显著变更记录在此。版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased]
+## [v0.8.5] - 2026-12-06
 
 ### 修复
 
