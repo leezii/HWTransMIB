@@ -12,17 +12,17 @@ from hwtransmib.kernel.tree_builder import MibTreeBuilder
 
 
 @pytest.fixture
-def builder(fixtures_mibs_dir):
-    parser = MibParser(extra_sources=[str(fixtures_mibs_dir)])
+def builder(fixtures_mibs_dir, mib_cache_dir):
+    parser = MibParser(extra_sources=[str(fixtures_mibs_dir)], cache_dir=mib_cache_dir)
     parser.parse(["IF-MIB"])
     root = MibTreeBuilder(parser).build()
     return OidBuilder(parser=parser, root=root)
 
 
 @pytest.fixture
-def ip_builder(fixtures_mibs_dir):
+def ip_builder(fixtures_mibs_dir, mib_cache_dir):
     """IP-MIB 构造器,含多列索引(Integer32 + IpAddress)表。"""
-    parser = MibParser(extra_sources=[str(fixtures_mibs_dir)])
+    parser = MibParser(extra_sources=[str(fixtures_mibs_dir)], cache_dir=mib_cache_dir)
     parser.parse(["IP-MIB"])
     root = MibTreeBuilder(parser).build()
     return OidBuilder(parser=parser, root=root)
@@ -196,9 +196,9 @@ def test_non_enum_integer_rejection_unchanged(ip_builder):
 
 
 @pytest.fixture
-def community_builder(fixtures_mibs_dir):
+def community_builder(fixtures_mibs_dir, mib_cache_dir):
     """SNMP-COMMUNITY-MIB:snmpCommunityTable 以 DisplayString 为索引。"""
-    parser = MibParser(extra_sources=[str(fixtures_mibs_dir)])
+    parser = MibParser(extra_sources=[str(fixtures_mibs_dir)], cache_dir=mib_cache_dir)
     parser.parse(["SNMP-COMMUNITY-MIB"])
     root = MibTreeBuilder(parser).build()
     return OidBuilder(parser=parser, root=root)

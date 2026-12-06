@@ -13,21 +13,23 @@ from hwtransmib.kernel.tree_builder import MibTreeBuilder
 
 
 @pytest.fixture
-def root(fixtures_mibs_dir):
+def root(fixtures_mibs_dir, mib_cache_dir):
     parser = MibParser(
         extra_sources=[str(fixtures_mibs_dir),
                        "src/hwtransmib/kernel/standard_mibs"],
-            )
+        cache_dir=mib_cache_dir,
+    )
     parser.parse(["IP-MIB"])
     return MibTreeBuilder(parser).build()
 
 
 @pytest.fixture
-def builder(fixtures_mibs_dir, root):
+def builder(fixtures_mibs_dir, root, mib_cache_dir):
     parser = MibParser(
         extra_sources=[str(fixtures_mibs_dir),
                        "src/hwtransmib/kernel/standard_mibs"],
-            )
+        cache_dir=mib_cache_dir,
+    )
     parser.parse(["IP-MIB"])
     return OidBuilder(parser=parser, root=root)
 

@@ -11,7 +11,7 @@ from hwtransmib.ui.oid_builder_dialog import OidBuilderDialog
 
 
 @pytest.fixture
-def setup(fixtures_mibs_dir, tmp_path):
+def setup(fixtures_mibs_dir, tmp_path, mib_cache_dir):
     imp = ImportService(extra_sources=[str(fixtures_mibs_dir)])
     imp.import_files([str(fixtures_mibs_dir / "IF-MIB")])
     svc = OidBuildService(parser=imp.get_parser(), root=imp.get_root(),
@@ -47,7 +47,7 @@ def test_column_invalid_input_shows_error(qtbot, setup):
 
 
 @pytest.fixture
-def ip_setup(fixtures_mibs_dir, tmp_path):
+def ip_setup(fixtures_mibs_dir, tmp_path, mib_cache_dir):
     from pathlib import Path
 
     from hwtransmib.persistence.user_data import UserData
@@ -57,7 +57,8 @@ def ip_setup(fixtures_mibs_dir, tmp_path):
     ip_mib = Path("src/hwtransmib/kernel/standard_mibs/IP-MIB")
     imp = ImportService(
         extra_sources=[str(fixtures_mibs_dir), "src/hwtransmib/kernel/standard_mibs"],
-            )
+        cache_dir=mib_cache_dir,
+    )
     imp.import_files([str(ip_mib)])
     svc = OidBuildService(parser=imp.get_parser(), root=imp.get_root(),
                           user_data=UserData(base_dir=tmp_path))
@@ -109,7 +110,7 @@ def test_numeric_input_preview(qtbot, ip_setup):
 
 
 @pytest.fixture
-def ip_setup_with_templates(fixtures_mibs_dir, tmp_path):
+def ip_setup_with_templates(fixtures_mibs_dir, tmp_path, mib_cache_dir):
     """IP-MIB + 一个含 IpAddress 列模板的 StringTemplateStore。
 
     ipNetToMediaNetAddress(OID 1.3.6.1.2.1.4.22.1.3,IpAddress 类型)是字符串类
@@ -119,7 +120,8 @@ def ip_setup_with_templates(fixtures_mibs_dir, tmp_path):
     ip_mib = Path("src/hwtransmib/kernel/standard_mibs/IP-MIB")
     imp = ImportService(
         extra_sources=[str(fixtures_mibs_dir), "src/hwtransmib/kernel/standard_mibs"],
-            )
+        cache_dir=mib_cache_dir,
+    )
     imp.import_files([str(ip_mib)])
     svc = OidBuildService(parser=imp.get_parser(), root=imp.get_root(),
                           user_data=UserData(base_dir=tmp_path))
@@ -151,13 +153,14 @@ def test_integer_column_not_prefilled(qtbot, ip_setup_with_templates):
     assert dlg._inputs["ipNetToMediaIfIndex"].text() == ""
 
 
-def test_string_column_empty_when_no_template(qtbot, fixtures_mibs_dir, tmp_path):
+def test_string_column_empty_when_no_template(qtbot, fixtures_mibs_dir, tmp_path, mib_cache_dir):
     """字符串类列未命中模板 → 留空(与现状一致)。"""
     from pathlib import Path
     ip_mib = Path("src/hwtransmib/kernel/standard_mibs/IP-MIB")
     imp = ImportService(
         extra_sources=[str(fixtures_mibs_dir), "src/hwtransmib/kernel/standard_mibs"],
-            )
+        cache_dir=mib_cache_dir,
+    )
     imp.import_files([str(ip_mib)])
     svc = OidBuildService(parser=imp.get_parser(), root=imp.get_root(),
                           user_data=UserData(base_dir=tmp_path))

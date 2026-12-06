@@ -5,8 +5,10 @@ from hwtransmib.kernel.mib_parser import MibParseError, MibParser, ParseResult
 
 
 @pytest.fixture
-def parser(fixtures_mibs_dir):
-    return MibParser(extra_sources=[str(fixtures_mibs_dir)])
+def parser(fixtures_mibs_dir, mib_cache_dir):
+    return MibParser(
+        extra_sources=[str(fixtures_mibs_dir)], cache_dir=mib_cache_dir
+    )
 
 
 def test_parse_single_mib(parser):

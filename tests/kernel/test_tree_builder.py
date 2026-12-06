@@ -7,8 +7,8 @@ from hwtransmib.kernel.tree_builder import MibTreeBuilder
 
 
 @pytest.fixture
-def root(fixtures_mibs_dir):
-    parser = MibParser(extra_sources=[str(fixtures_mibs_dir)])
+def root(fixtures_mibs_dir, mib_cache_dir):
+    parser = MibParser(extra_sources=[str(fixtures_mibs_dir)], cache_dir=mib_cache_dir)
     parser.parse(["IF-MIB"])
     return MibTreeBuilder(parser).build()
 
@@ -86,9 +86,9 @@ def test_tree_contains_each_oid_once(root: MibNode):
         stack.extend(node.children)
 
 
-def test_node_count_matches_actual_nodes(fixtures_mibs_dir):
+def test_node_count_matches_actual_nodes(fixtures_mibs_dir, mib_cache_dir):
     """builder.node_count 必须等于树中实际节点数,不能把重复层也算进去。"""
-    parser = MibParser(extra_sources=[str(fixtures_mibs_dir)])
+    parser = MibParser(extra_sources=[str(fixtures_mibs_dir)], cache_dir=mib_cache_dir)
     parser.parse(["IF-MIB"])
     builder = MibTreeBuilder(parser)
     root = builder.build()

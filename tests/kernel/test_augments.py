@@ -16,8 +16,8 @@ from hwtransmib.kernel.tree_builder import MibTreeBuilder
 
 
 @pytest.fixture
-def root(fixtures_mibs_dir):
-    parser = MibParser(extra_sources=[str(fixtures_mibs_dir)])
+def root(fixtures_mibs_dir, mib_cache_dir):
+    parser = MibParser(extra_sources=[str(fixtures_mibs_dir)], cache_dir=mib_cache_dir)
     parser.parse(["IF-MIB"])
     return MibTreeBuilder(parser).build()
 
@@ -40,12 +40,12 @@ def test_augmented_column_is_constructible(root):
     assert ifname.is_constructible is True
 
 
-def test_augmented_column_oid_construction(root, fixtures_mibs_dir):
+def test_augmented_column_oid_construction(root, fixtures_mibs_dir, mib_cache_dir):
     """ifName 用继承的 ifIndex 构造正确 OID。
 
     ifName.ifIndex=5 → 1.3.6.1.2.1.31.1.1.1.18.5
     """
-    parser = MibParser(extra_sources=[str(fixtures_mibs_dir)])
+    parser = MibParser(extra_sources=[str(fixtures_mibs_dir)], cache_dir=mib_cache_dir)
     parser.parse(["IF-MIB"])
     builder = OidBuilder(parser=parser, root=root)
     ifname = root.find("1.3.6.1.2.1.31.1.1.1.18")

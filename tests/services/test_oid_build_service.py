@@ -7,8 +7,10 @@ from hwtransmib.services.oid_build_service import OidBuildService
 
 
 @pytest.fixture
-def setup(fixtures_mibs_dir, tmp_path):
-    imp = ImportService(extra_sources=[str(fixtures_mibs_dir)])
+def setup(fixtures_mibs_dir, tmp_path, mib_cache_dir):
+    imp = ImportService(
+        extra_sources=[str(fixtures_mibs_dir)], cache_dir=mib_cache_dir
+    )
     imp.import_files([str(fixtures_mibs_dir / "IF-MIB")])
     root = imp.get_root()
     parser = imp.get_parser()

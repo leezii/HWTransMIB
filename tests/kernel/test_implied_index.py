@@ -12,11 +12,12 @@ from hwtransmib.kernel.tree_builder import MibTreeBuilder
 
 
 @pytest.fixture
-def root(fixtures_mibs_dir):
+def root(fixtures_mibs_dir, mib_cache_dir):
     parser = MibParser(
         extra_sources=[str(fixtures_mibs_dir),
                        "src/hwtransmib/kernel/standard_mibs"],
-            )
+        cache_dir=mib_cache_dir,
+    )
     parser.parse(["SNMP-COMMUNITY-MIB"])
     return MibTreeBuilder(parser).build()
 
@@ -32,7 +33,7 @@ def test_implied_flag_captured(root):
     assert entry.index_specs[0].column_name == "snmpCommunityIndex"
 
 
-def test_implied_string_oid_no_length_prefix(root, fixtures_mibs_dir):
+def test_implied_string_oid_no_length_prefix(root, fixtures_mibs_dir, mib_cache_dir):
     """IMPLIED 字符串索引构造无长度前缀。
 
     snmpCommunityName(列)用 IMPLIED 索引 'public':
@@ -41,7 +42,8 @@ def test_implied_string_oid_no_length_prefix(root, fixtures_mibs_dir):
     parser = MibParser(
         extra_sources=[str(fixtures_mibs_dir),
                        "src/hwtransmib/kernel/standard_mibs"],
-            )
+        cache_dir=mib_cache_dir,
+    )
     parser.parse(["SNMP-COMMUNITY-MIB"])
     builder = OidBuilder(parser=parser, root=root)
     col = root.find("1.3.6.1.6.3.18.1.1.1.2")  # snmpCommunityName
