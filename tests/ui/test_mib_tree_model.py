@@ -63,13 +63,6 @@ def test_parent_relationship():
     assert parent_idx == root_idx
 
 
-def test_reset_root():
-    model = MibTreeModel(_tree())
-    new_root = _tree()
-    model.reset_root(new_root)  # 不应抛异常
-    assert model.columnCount() == 2
-
-
 def test_tree_node_has_icon_decoration_role(qtbot):
     """节点第 0 列的 DecorationRole 返回非空 QIcon(而非 None/Emoji)。"""
     from PySide6.QtCore import Qt

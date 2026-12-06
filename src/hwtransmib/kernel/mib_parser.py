@@ -79,8 +79,12 @@ class MibParser:
         compiler.add_mib_compiler(self._builder)
         self._view: view.MibViewController | None = None
         self._loaded: set[str] = set()
-        # 已编译输出目录(parse 时动态创建)
-        self._compile_out: str | None = None
+        # 已编译输出目录:临时目录对象持有生命周期,close()/GC 时删除
+        self._compile_dir = tempfile.TemporaryDirectory(
+            prefix="hwtransmib_compile_"
+        )
+        self._compile_out: str = self._compile_dir.name
+        self._compile_source_added = False
 
     def parse(self, module_names: list[str]) -> ParseResult:
         """加载给定 MIB 模块(自动编译纯文本源文件 + 按依赖顺序补齐)。
@@ -122,8 +126,7 @@ class MibParser:
         compiler 按 self._sources 顺序逐个尝试,故 CallbackReader 在前命中
         显式文件,FileReader 兜底其余依赖。
         """
-        out_dir = tempfile.mkdtemp(prefix="hwtransmib_compile_")
-        self._compile_out = out_dir
+        out_dir = self._compile_out
 
         mc = MibCompiler(_RelaxedParser(), PySnmpCodeGen(), PyFileWriter(out_dir))
         # 显式导入的 MIB: 按模块名提供内容(str),优先命中
@@ -153,8 +156,17 @@ class MibParser:
                     f"模块 {name} 编译失败: {err or status_str}"
                 )
 
-        # 把编译产物目录加入 builder 搜索路径
-        self._builder.add_mib_sources(builder.DirMibSource(out_dir))
+        # 把编译产物目录加入 builder 搜索路径(只加一次)
+        if not self._compile_source_added:
+            self._builder.add_mib_sources(builder.DirMibSource(out_dir))
+            self._compile_source_added = True
+
+    def close(self) -> None:
+        """清理编译产物临时目录。parser 废弃时调用,避免临时目录堆积。"""
+        try:
+            self._compile_dir.cleanup()
+        except OSError:
+            pass
 
     def is_loaded(self, module_name: str) -> bool:
         return module_name in self._loaded
@@ -164,11 +176,6 @@ class MibParser:
         if self._view is None:
             raise MibParseError("尚未加载任何 MIB 模块")
         return self._view
-
-    @property
-    def builder(self) -> builder.MibBuilder:
-        """暴露 builder 供 TreeBuilder/OidBuilder 内省使用。"""
-        return self._builder
 
     def get_oid_by_name(self, name: str, module: str | None = None) -> str:
         """根据节点名查询完整 OID。

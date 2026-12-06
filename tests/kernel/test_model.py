@@ -32,14 +32,6 @@ def test_child_relationship():
     assert root.children == [child]
 
 
-def test_name_path():
-    root = MibNode(oid="1.3.6.1.2.1.2.2.1", name="ifEntry", node_type=NodeType.ROW)
-    leaf = MibNode(oid="1.3.6.1.2.1.2.2.1.2", name="ifDescr",
-                   node_type=NodeType.COLUMN, parent=root)
-    root.children.append(leaf)
-    assert leaf.name_path == ["ifEntry", "ifDescr"]
-
-
 def test_index_spec_defaults():
     spec = IndexSpec(column_name="ifIndex", column_oid="1.3.6.1.2.1.2.2.1.1",
                      implied=False, syntax="INTEGER")

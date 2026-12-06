@@ -46,3 +46,29 @@ def test_is_loaded(parser):
 def test_view_property_raises_before_load(parser):
     with pytest.raises(MibParseError):
         _ = parser.view
+
+
+def test_compile_dir_cleaned_on_close(fixtures_mibs_dir):
+    """解析产物临时目录在 close() 后删除,不残留。"""
+    from pathlib import Path
+
+    p = MibParser(extra_sources=[str(fixtures_mibs_dir)])
+    p.parse(["IF-MIB"])
+    d = Path(p._compile_out)
+    assert d.is_dir()
+    p.close()
+    assert not d.exists()
+
+
+def test_reimport_cleans_previous_parser(fixtures_mibs_dir):
+    """同一 ImportService 再次导入时,旧 parser 的临时目录被清理。"""
+    from pathlib import Path
+
+    from hwtransmib.services.import_service import ImportService
+
+    svc = ImportService(extra_sources=[str(fixtures_mibs_dir)])
+    svc.import_files([str(fixtures_mibs_dir / "IF-MIB")])
+    old_dir = Path(svc.get_parser()._compile_out)
+    assert old_dir.is_dir()
+    svc.import_files([str(fixtures_mibs_dir / "IF-MIB")])
+    assert not old_dir.exists()

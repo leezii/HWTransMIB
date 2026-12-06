@@ -63,6 +63,10 @@ uv run pytest tests/kernel --cov=hwtransmib.kernel --cov-report=term   # 内核�
 uv run python tests/perf/bench_search.py
 ```
 
+## 故障排查
+
+运行日志位于 `~/.hwtransmib/hwtransmib.log`(滚动,最多 3 个备份)。打包版无控制台,遇到未处理异常会弹窗并提示该日志路径。
+
 ## 项目结构
 
 ```

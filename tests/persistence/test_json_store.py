@@ -38,3 +38,19 @@ def test_atomic_write_no_partial_file(tmp_path: Path):
     assert json.loads(path.read_text()) == {"k": "v"}
     # 不应残留临时文件
     assert list(tmp_path.glob("*.tmp")) == []
+
+
+def test_non_dict_json_falls_back_to_default(tmp_path: Path):
+    """顶层是数组等非对象 → 视为损坏,返回默认值而非把 list 交给调用方。"""
+    path = tmp_path / "list.json"
+    path.write_text("[1, 2, 3]", encoding="utf-8")
+    store = JsonStore(path, default={"x": 0})
+    assert store.read() == {"x": 0}
+
+
+def test_non_dict_json_backed_up(tmp_path: Path):
+    """非对象 JSON 在构造时即被备份,便于诊断。"""
+    path = tmp_path / "list.json"
+    path.write_text('["bad"]', encoding="utf-8")
+    JsonStore(path, default={})
+    assert len(list(tmp_path.glob("list.json.corrupt.*"))) == 1

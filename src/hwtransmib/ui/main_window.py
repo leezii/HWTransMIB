@@ -16,6 +16,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QApplication,
     QFileDialog,
     QGroupBox,
@@ -37,6 +38,7 @@ from PySide6.QtWidgets import (
 
 from hwtransmib.kernel.model import MibNode
 from hwtransmib.kernel.string_templates import StringTemplateStore
+from hwtransmib.logging_setup import default_log_path
 from hwtransmib.persistence.user_data import UserData
 from hwtransmib.services.import_service import ImportReport, ImportService
 from hwtransmib.services.oid_build_service import OidBuildService
@@ -162,7 +164,6 @@ class MainWindow(QMainWindow):
         self._tree.setHeaderHidden(False)
         self._tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self._tree.customContextMenuRequested.connect(self._on_context_menu)
-        self._tree.clicked.connect(self._on_select_node)
         self._tree.doubleClicked.connect(self._on_activate_node)
         self._connect_tree_signals()
         # 树区:空状态(page 0)+ 树(page 1),用 QStackedWidget 切换
@@ -209,7 +210,13 @@ class MainWindow(QMainWindow):
         existing = [f for f in files if Path(f).exists()]
         if not existing:
             return
-        report = self._import.import_files(existing)
+        try:
+            report = self._import.import_files(existing)
+        except Exception:
+            # 自动重载失败不应阻断启动(日志落盘供排查)
+            logger.exception("启动自动重载 MIB 失败")
+            self._status.setText("自动重载失败,请手动导入")
+            return
         if report.loaded_modules:
             self._apply_loaded_tree(report, self._import.get_root())
             self._status.setText(
@@ -246,11 +253,17 @@ class MainWindow(QMainWindow):
         self._fav_view.setAlternatingRowColors(True)
         self._fav_view.setHorizontalHeaderLabels(["节点", "OID"])
         self._fav_view.verticalHeader().setVisible(False)
+        self._fav_view.setEditTriggers(
+            QAbstractItemView.EditTrigger.NoEditTriggers
+        )
         self._hist_view = QTableWidget(0, 4)
         self._hist_view.setAlternatingRowColors(True)
         self._hist_view.setHorizontalHeaderLabels(["时间", "OID", "节点", "索引"])
         self._hist_view.verticalHeader().setVisible(False)
         self._hist_view.setWordWrap(True)
+        self._hist_view.setEditTriggers(
+            QAbstractItemView.EditTrigger.NoEditTriggers
+        )
         # 收藏表行级交互
         self._fav_view.cellDoubleClicked.connect(
             lambda r, c: on_fav_double_click(
@@ -383,7 +396,15 @@ class MainWindow(QMainWindow):
         )
         if not paths:
             return
-        report: ImportReport = self._import.import_files(paths)
+        try:
+            report: ImportReport = self._import.import_files(paths)
+        except Exception as exc:
+            logger.exception("导入 MIB 失败")
+            QMessageBox.critical(
+                self, "导入失败",
+                f"导入过程中发生异常:\n{exc}\n\n详情见日志:{default_log_path()}",
+            )
+            return
         if not report.loaded_modules:
             QMessageBox.warning(
                 self, "导入失败", "无模块成功加载:\n" + "\n".join(report.errors)
@@ -409,6 +430,11 @@ class MainWindow(QMainWindow):
         """
         self._model = MibTreeModel(root)
         self._tree.setModel(self._model)
+        # setModel 会重建 selectionModel:在此连接当前项变更,
+        # 让键盘导航与程序化选中都能刷新属性面板(不只鼠标 clicked)。
+        self._tree.selectionModel().currentChanged.connect(
+            self._on_current_index_changed
+        )
         self._show_tree_page()
         self._restore_expanded_state()
         self._apply_column_widths()
@@ -432,9 +458,11 @@ class MainWindow(QMainWindow):
             return None
         return self._model.node_from_index(idx)
 
-    def _on_select_node(self) -> None:
-        """单击节点:更新属性面板。"""
-        node = self._current_node()
+    def _on_current_index_changed(self, current, previous) -> None:
+        """当前节点变化(鼠标/键盘/程序化)→ 更新属性面板。"""
+        if self._model is None or not current.isValid():
+            return
+        node = self._model.node_from_index(current)
         if node:
             self._property.show_node(node)
 

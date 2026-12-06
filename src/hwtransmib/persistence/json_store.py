@@ -20,21 +20,26 @@ class JsonStore:
         self._path = Path(path)
         self._default = default
         self._path.parent.mkdir(parents=True, exist_ok=True)
-        # 构造时若文件已损坏,立即备份(便于诊断)
-        if self._path.exists():
-            try:
-                json.loads(self._path.read_text(encoding="utf-8"))
-            except (json.JSONDecodeError, OSError):
-                self._backup_corrupt()
+        # 构造时若文件已损坏(非法 JSON 或顶层非对象),立即备份(便于诊断)
+        if self._path.exists() and self._load() is None:
+            self._backup_corrupt()
+
+    def _load(self) -> dict[str, Any] | None:
+        """读取并校验顶层为对象;任何格式问题返回 None。"""
+        try:
+            data = json.loads(self._path.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError, ValueError):
+            return None
+        return data if isinstance(data, dict) else None
 
     def read(self) -> dict[str, Any]:
         if not self._path.exists():
             return dict(self._default)
-        try:
-            return json.loads(self._path.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, OSError):
+        data = self._load()
+        if data is None:
             self._backup_corrupt()
             return dict(self._default)
+        return data
 
     def write(self, data: dict[str, Any]) -> None:
         self._path.parent.mkdir(parents=True, exist_ok=True)

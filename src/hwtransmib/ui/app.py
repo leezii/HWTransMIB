@@ -33,6 +33,19 @@ def _app_icon_path() -> str | None:
 def main() -> int:
     app = QApplication(sys.argv)
 
+    # 日志落盘 + 全局异常钩子(windowed 打包下 stderr 不可见)
+    from hwtransmib.logging_setup import install_excepthook, setup_logging
+    log_path = setup_logging()
+
+    def _notify_error(message: str) -> None:
+        from PySide6.QtWidgets import QMessageBox
+        QMessageBox.critical(
+            None, "发生未处理的错误",
+            f"{message}\n\n详情见日志:{log_path}",
+        )
+
+    install_excepthook(on_error=_notify_error)
+
     # 全局样式(跟随系统深浅)
     from hwtransmib.ui.styles import apply_app_style
     apply_app_style(app)

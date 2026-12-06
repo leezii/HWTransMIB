@@ -195,6 +195,7 @@ class MibTreeBuilder:
             items = list(nv.items())
             return [(str(name), int(value)) for name, value in items]
         except Exception:
+            logger.debug("解析枚举值失败,按无枚举处理", exc_info=True)
             return []
 
     def _oid_of_symbol(self, module: str, name: str) -> str:
@@ -204,10 +205,3 @@ class MibTreeBuilder:
         except error.SmiError:
             logger.debug("解析符号 %s.%s 的 OID 失败", module, name, exc_info=True)
             return ""
-
-    def _syntax_of_symbol(self, module: str, name: str) -> str | None:
-        try:
-            (sym,) = self._parser.import_symbols(module, name)
-            return self._syntax_name(sym)
-        except error.SmiError:
-            return None

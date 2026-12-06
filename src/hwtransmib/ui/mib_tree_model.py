@@ -108,10 +108,3 @@ class MibTreeModel(QAbstractItemModel):
         # 在父的 children 中找本节点的行号
         row = node.parent.children.index(node)
         return self.index(row, 0, parent_idx)
-
-    def reset_root(self, root: MibNode) -> None:
-        """重新导入后替换整棵树。"""
-        self.beginResetModel()
-        self._invisible.children = [root]
-        root.parent = self._invisible
-        self.endResetModel()

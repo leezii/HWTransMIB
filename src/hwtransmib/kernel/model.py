@@ -49,17 +49,6 @@ class MibNode:
         """该节点是否可构造 OID(标量或表列对象)。"""
         return self.node_type in (NodeType.SCALAR, NodeType.COLUMN)
 
-    @property
-    def name_path(self) -> list[str]:
-        """从根到本节点的名称路径(如 ["ifEntry", "ifDescr"])。"""
-        path: list[str] = []
-        node: MibNode | None = self
-        while node is not None:
-            path.append(node.name)
-            node = node.parent
-        path.reverse()
-        return path
-
     def find(self, oid: str) -> MibNode | None:
         """在本子树中按完整 OID 查找节点。"""
         if self.oid == oid:

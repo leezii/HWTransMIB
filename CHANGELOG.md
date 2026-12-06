@@ -2,6 +2,27 @@
 
 本项目所有显著变更记录在此。版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+### 修复
+
+- **临时目录泄漏**:每次解析 MIB 都用 `tempfile.mkdtemp` 且从不清理,一次全量测试可堆积数百个目录(本机实测 409 个、约 120MB)。改为 `TemporaryDirectory` 持有生命周期,新增 `MibParser.close()`,`ImportService` 重新导入前关闭旧 parser;测试断言目录确实被删除
+- **导入异常导致应用崩溃**:手动导入与启动自动重载过程中 PySnmp/PySMI 抛异常原会向上冒泡,windowed 打包下表现为窗口直接消失。现在捕获并写日志:手动导入弹错误框(附日志路径),自动重载在状态栏提示失败
+- **收藏/历史表双击进入编辑**:Qt 默认 EditTriggers 含 `DoubleClicked`,双击“跳转/复制”的同时会弹出内联编辑器。两表改为 `NoEditTriggers`
+- **键盘导航不刷新属性面板**:树只监听 `clicked`,用方向键切换节点时详情区不更新。改为监听 `selectionModel().currentChanged`
+- **JSON 顶层非对象导致崩溃**:`config.json` 等被手工改成数组/字符串时,`read()` 原样返回,后续 `["key"]` 抛 TypeError。现在非对象视为损坏,备份后回退默认值
+- **未捕获异常无痕迹**:新增滚动日志 `~/.hwtransmib/hwtransmib.log`(1MB × 3 备份)与全局 `excepthook`,异常写日志并弹提示
+
+### 清理
+
+- 移除 uv 模板残留 `hwtransmib.hello()`,以及未使用 API:`MibTreeBuilder._syntax_of_symbol`、`MibParser.builder`、`MibTreeModel.reset_root`、`MibNode.name_path` 及对应测试
+- `tests/test_smoke.py` 从 `assert 1 + 1 == 2` 改为“导入全部子模块”的冒烟测试
+- `_extract_named_values` 的静默异常补 `logger.debug`
+
+### 测试
+
+- 新增 12 个用例:临时目录清理(2)、JSON 非对象容错(2)、日志与异常钩子(4)、主窗口健壮性/交互(4);总数 263 → 273,总覆盖率 86% → 87%
+
 ## [v0.8.4] - 2026-12-06
 
 ### 变更

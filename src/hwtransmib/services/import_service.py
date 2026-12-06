@@ -51,6 +51,9 @@ class ImportService:
             if content is not None:
                 module_contents[name] = content
 
+        # 重新导入会替换 parser:先清理旧 parser 的编译临时目录
+        if self._parser is not None:
+            self._parser.close()
         self._parser = MibParser(
             extra_sources=list(source_dirs), user_contents=module_contents
         )
