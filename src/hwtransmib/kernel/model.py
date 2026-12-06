@@ -49,6 +49,31 @@ class MibNode:
         """该节点是否可构造 OID(标量或表列对象)。"""
         return self.node_type in (NodeType.SCALAR, NodeType.COLUMN)
 
+    def row_ancestor(self) -> MibNode | None:
+        """最近的表行节点:自身是 ROW 时返回自身,否则沿父链向上找。"""
+        node: MibNode | None = self
+        while node is not None:
+            if node.node_type == NodeType.ROW:
+                return node
+            node = node.parent
+        return None
+
+    def first_row_child(self) -> MibNode | None:
+        """TABLE 节点的第一个 ROW 子节点(没有则 None)。"""
+        for child in self.children:
+            if child.node_type == NodeType.ROW:
+                return child
+        return None
+
+    def index_specs_of(self) -> list[IndexSpec]:
+        """自身或最近祖先定义的表索引规格(无则空列表)。"""
+        node: MibNode | None = self
+        while node is not None:
+            if node.index_specs:
+                return node.index_specs
+            node = node.parent
+        return []
+
     def find(self, oid: str) -> MibNode | None:
         """在本子树中按完整 OID 查找节点。"""
         if self.oid == oid:

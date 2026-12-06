@@ -82,13 +82,8 @@ class OidBuilderDialog(QDialog):
         layout.addLayout(btn_row)
 
     def _row_specs(self):
-        """沿父链查找所属 ROW 的 index_specs。"""
-        parent = self._node.parent
-        while parent is not None:
-            if parent.index_specs:
-                return parent.index_specs
-            parent = parent.parent
-        return []
+        """所属表行的索引规格(由 MibNode 提供,避免逻辑重复)。"""
+        return self._node.index_specs_of()
 
     def _attach_completer(self, edit: QLineEdit, spec) -> None:
         """对带枚举的索引列挂补全器:键入少量字符匹配枚举名。"""

@@ -89,11 +89,9 @@ class PropertyPanel(QWidget):
         TABLE:取第一个 ROW 子节点的 index_specs,source_row=该子节点。
         其他:返回 (None, None)。
         """
-        if node.node_type == NodeType.ROW:
-            return node.index_specs, node
-        if node.node_type == NodeType.TABLE:
-            for child in node.children:
-                if child.node_type == NodeType.ROW and child.index_specs is not None:
-                    return child.index_specs, child
-            return None, node
-        return None, None
+        row = node.row_ancestor()
+        if row is None and node.node_type == NodeType.TABLE:
+            row = node.first_row_child()
+        if row is not None and row.index_specs is not None:
+            return row.index_specs, row
+        return None, (node if node.node_type == NodeType.TABLE else None)

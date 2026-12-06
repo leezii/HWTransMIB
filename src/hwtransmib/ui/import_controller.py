@@ -1,0 +1,171 @@
+"""导入流程控制器:线程池执行 + 进度条 + 取消。
+
+从 MainWindow 抽出的导入编排。窗口只负责在 loaded/failed 里装配界面;
+取消只在文件边界生效(单个 MIB 的编译无法中断)。
+"""
+from __future__ import annotations
+
+import logging
+import threading
+from pathlib import Path
+
+from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, Signal
+from PySide6.QtWidgets import QProgressDialog, QWidget
+
+from hwtransmib.services.import_service import ImportReport, ImportService
+
+logger = logging.getLogger(__name__)
+
+
+class _ImportSignals(QObject):
+    """导入任务回主线程的信号载体(由控制器持有)。"""
+
+    progress = Signal(int, int, str)
+    finished = Signal(object)  # ImportReport
+    failed = Signal(str)
+
+
+class _ImportTask(QRunnable):
+    """在线程池中执行一次 MIB 导入,避免解析期间 UI 假死。"""
+
+    def __init__(
+        self,
+        service: ImportService,
+        paths: list[str],
+        signals: _ImportSignals,
+        cancel_event: threading.Event,
+    ) -> None:
+        super().__init__()
+        self._service = service
+        self._paths = paths
+        self._signals = signals
+        self._cancel_event = cancel_event
+
+    def run(self) -> None:
+        try:
+            report = self._service.import_files(
+                self._paths,
+                progress=self._signals.progress.emit,
+                cancelled=self._cancel_event.is_set,
+            )
+        except Exception as exc:  # 解析异常经信号转为主线程提示
+            logger.exception("导入 MIB 失败")
+            self._signals.failed.emit(str(exc))
+            return
+        self._signals.finished.emit(report)
+
+
+class ImportController(QObject):
+    """异步导入:手动导入带进度条,自动重载只更新状态。"""
+
+    #: (report, paths, auto)
+    loaded = Signal(object, list, bool)
+    #: (错误信息, auto)
+    failed = Signal(str, bool)
+    #: 状态栏文案
+    status_changed = Signal(str)
+
+    def __init__(
+        self,
+        service: ImportService,
+        parent_widget: QWidget,
+        parent: QObject | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._service = service
+        self._widget = parent_widget
+        self._pool = QThreadPool(self)
+        self._pool.setMaxThreadCount(1)
+        self._signals = _ImportSignals(self)
+        self._signals.progress.connect(self._on_progress)
+        self._signals.finished.connect(self._on_finished)
+        self._signals.failed.connect(self._on_failed)
+        self._cancel_event = threading.Event()
+        self._running = False
+        self._auto = False
+        self._paths: list[str] = []
+        self._dialog: QProgressDialog | None = None
+
+    # ---- 对外 API ----
+
+    @property
+    def running(self) -> bool:
+        return self._running
+
+    @property
+    def progress_dialog(self) -> QProgressDialog | None:
+        return self._dialog
+
+    @property
+    def cancelled(self) -> bool:
+        return self._cancel_event.is_set()
+
+    def start(self, paths: list[str], *, auto: bool = False) -> bool:
+        """派发导入;已有任务在跑时返回 False。"""
+        if not paths:
+            return False
+        if self._running:
+            self.status_changed.emit("正在导入中,请稍候…")
+            return False
+        self._running = True
+        self._auto = auto
+        self._paths = list(paths)
+        self._cancel_event.clear()
+        self.status_changed.emit("正在重载上次导入的 MIB…" if auto else "正在导入 MIB…")
+        if not auto:
+            dialog = QProgressDialog(
+                "正在解析 MIB…", "取消", 0, max(1, len(paths)), self._widget
+            )
+            dialog.setWindowTitle("导入 MIB")
+            dialog.setWindowModality(Qt.WindowModality.WindowModal)
+            dialog.setMinimumDuration(0)
+            dialog.setAutoClose(False)
+            dialog.setAutoReset(False)
+            dialog.canceled.connect(self.cancel)
+            dialog.show()
+            self._dialog = dialog
+        self._pool.start(_ImportTask(self._service, list(paths), self._signals, self._cancel_event))
+        return True
+
+    def cancel(self) -> None:
+        """用户取消:置位标志,当前文件解析完后停止。"""
+        if not self._running:
+            return
+        self._cancel_event.set()
+        self.status_changed.emit("正在取消导入…")
+
+    # ---- 内部 ----
+
+    def _on_progress(self, index: int, total: int, path: str) -> None:
+        name = Path(path).name
+        dialog = self._dialog
+        if dialog is not None:
+            dialog.setMaximum(max(1, total))
+            dialog.setValue(index)
+            dialog.setLabelText(f"正在解析:{name}")
+        elif self._auto:
+            self.status_changed.emit(f"正在重载:{name}")
+
+    def _on_finished(self, report: ImportReport) -> None:
+        # 先取取消状态再关对话框:关闭 QProgressDialog 会补发 canceled
+        cancelled = self._cancel_event.is_set()
+        auto = self._auto
+        self._running = False
+        self._close_dialog()
+        if not auto and cancelled:
+            self.status_changed.emit("已取消导入")
+            return
+        self.loaded.emit(report, list(self._paths), auto)
+
+    def _on_failed(self, message: str) -> None:
+        auto = self._auto
+        self._running = False
+        self._close_dialog()
+        self.failed.emit(message, auto)
+
+    def _close_dialog(self) -> None:
+        dialog = self._dialog
+        self._dialog = None
+        if dialog is not None:
+            dialog.close()
+            dialog.deleteLater()

@@ -11,18 +11,9 @@ from __future__ import annotations
 
 import base64
 import logging
-import threading
 from pathlib import Path
 
-from PySide6.QtCore import (
-    QMimeData,
-    QObject,
-    QRunnable,
-    Qt,
-    QThreadPool,
-    QTimer,
-    Signal,
-)
+from PySide6.QtCore import QMimeData, Qt, QTimer
 from PySide6.QtGui import (
     QAction,
     QDragEnterEvent,
@@ -37,12 +28,9 @@ from PySide6.QtWidgets import (
     QGroupBox,
     QHBoxLayout,
     QLabel,
-    QListWidget,
-    QListWidgetItem,
     QMainWindow,
     QMenu,
     QMessageBox,
-    QProgressDialog,
     QPushButton,
     QSplitter,
     QStackedWidget,
@@ -53,7 +41,6 @@ from PySide6.QtWidgets import (
 )
 
 from hwtransmib.kernel.model import MibNode
-from hwtransmib.kernel.search_index import SEARCH_LIMIT
 from hwtransmib.kernel.string_templates import StringTemplateStore
 from hwtransmib.logging_setup import default_log_path
 from hwtransmib.persistence.user_data import UserData
@@ -70,6 +57,7 @@ from hwtransmib.ui.detail_panels import (
     refresh_history,
 )
 from hwtransmib.ui.icons import icon
+from hwtransmib.ui.import_controller import ImportController
 from hwtransmib.ui.layout_persistence import (
     apply_detail_split,
     apply_table_widths,
@@ -80,85 +68,10 @@ from hwtransmib.ui.oid_builder_dialog import OidBuilderDialog
 from hwtransmib.ui.persistent_tree_view import PersistentTreeView
 from hwtransmib.ui.property_panel import PropertyPanel
 from hwtransmib.ui.resources import resource_dir
-from hwtransmib.ui.search_box import SearchBox
+from hwtransmib.ui.search_controller import SearchController
 
 logger = logging.getLogger(__name__)
 
-
-class _ImportSignals(QObject):
-    """导入任务回主线程的信号载体(由窗口持有)。"""
-
-    progress = Signal(int, int, str)
-    finished = Signal(object)  # ImportReport
-    failed = Signal(str)
-
-
-class _ImportTask(QRunnable):
-    """在线程池中执行一次 MIB 导入,避免解析期间 UI 假死。"""
-
-    def __init__(
-        self,
-        service: ImportService,
-        paths: list[str],
-        signals: _ImportSignals,
-        cancel_event: threading.Event,
-    ) -> None:
-        super().__init__()
-        self._service = service
-        self._paths = paths
-        self._signals = signals
-        self._cancel_event = cancel_event
-
-    def run(self) -> None:
-        try:
-            report = self._service.import_files(
-                self._paths,
-                progress=self._signals.progress.emit,
-                cancelled=self._cancel_event.is_set,
-            )
-        except Exception as exc:  # 解析异常经信号转为主线程提示
-            logger.exception("导入 MIB 失败")
-            self._signals.failed.emit(str(exc))
-            return
-        self._signals.finished.emit(report)
-
-
-class _SearchSignals(QObject):
-    """搜索任务回主线程用的信号载体(由窗口持有,避免随任务析构)。"""
-
-    finished = Signal(int, list)
-
-
-class _SearchTask(QRunnable):
-    """在线程池中执行一次搜索,结果通过信号排队回主线程。
-
-    搜索是纯 CPU 计算(遍历 SearchIndex),不触碰 Qt 对象;带回的
-    SearchResult 只在主线程被使用。generation 用于丢弃过期任务的结果。
-    """
-
-    def __init__(
-        self,
-        service: SearchService,
-        query: str,
-        generation: int,
-        signals: _SearchSignals,
-    ) -> None:
-        super().__init__()
-        self._service = service
-        self._query = query
-        self._generation = generation
-        self._signals = signals
-
-    def run(self) -> None:
-        try:
-            results = self._service.search(self._query)
-        except Exception:  # 搜索失败不应拖垮应用,降级为空结果
-            logger.exception("搜索失败: %s", self._query)
-            results = []
-        self._signals.finished.emit(self._generation, results)
-
-# 搜索命中维度 → 中文标签
-_DIM_LABEL = {"name": "名称", "oid": "OID", "description": "描述"}
 
 # 节点图例:图标名 + 文字
 _LEGEND_ITEMS = [
@@ -204,27 +117,10 @@ class MainWindow(QMainWindow):
         )
         self._oid_svc: OidBuildService | None = None
         self._templates: StringTemplateStore | None = None
-        self._search_svc: SearchService | None = None
         self._model: MibTreeModel | None = None
-        self._last_search_results: list = []
-        # 搜索在线程池执行;generation 用于丢弃过期结果
-        self._search_generation = 0
-        self._search_pool = QThreadPool(self)
-        self._search_pool.setMaxThreadCount(1)
-        self._search_signals = _SearchSignals(self)
-        self._search_signals.finished.connect(self._on_search_finished)
-        # 导入同样在线程池执行;进度经信号回主线程
-        self._import_pool = QThreadPool(self)
-        self._import_pool.setMaxThreadCount(1)
-        self._import_signals = _ImportSignals(self)
-        self._import_signals.progress.connect(self._on_import_progress)
-        self._import_signals.finished.connect(self._on_import_finished)
-        self._import_signals.failed.connect(self._on_import_failed)
-        self._import_cancel = threading.Event()
-        self._import_running = False
-        self._import_auto = False
-        self._import_paths_pending: list[str] = []
-        self._import_progress_dialog: QProgressDialog | None = None
+        # 搜索与导入流程封装在控制器里,窗口只负责装配与结果处理
+        self._search_ctl = SearchController(self)
+        self._search_ctl.node_selected.connect(self._select_node)
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -236,8 +132,7 @@ class MainWindow(QMainWindow):
         self._import_btn = QPushButton("导入 MIB")
         self._import_btn.setIcon(icon("import"))
         self._import_btn.clicked.connect(self._on_import)
-        self._search = SearchBox()
-        self._search.search_requested.connect(self._on_search)
+        self._search = self._search_ctl.box
         self._detail_btn = QPushButton("详情")
         self._detail_btn.setIcon(icon("detail"))
         self._detail_btn.setCheckable(True)
@@ -251,15 +146,7 @@ class MainWindow(QMainWindow):
         self._setup_shortcuts()
 
         # 搜索结果列表(工具栏下方,默认隐藏)
-        self._search_results = QListWidget()
-        self._search_results.setMaximumHeight(160)
-        self._search_results.setVisible(False)
-        self._search_results.itemClicked.connect(
-            lambda *_: self._on_search_result_activated()
-        )
-        self._search_results.itemActivated.connect(
-            lambda *_: self._on_search_result_activated()
-        )
+        self._search_results = self._search_ctl.results
         # 节点图例栏(在搜索结果之前:搜索展开时图例仍在顶部)
         self._legend_bar = self._build_legend()
         outer.addWidget(self._legend_bar)
@@ -294,6 +181,11 @@ class MainWindow(QMainWindow):
         self._status = QLabel("就绪 — 点击「导入 MIB」开始")
         self.statusBar().addWidget(self._status)
 
+        self._import_ctl = ImportController(self._import, self)
+        self._import_ctl.status_changed.connect(self._status.setText)
+        self._import_ctl.loaded.connect(self._on_import_loaded)
+        self._import_ctl.failed.connect(self._on_import_failed)
+
         # 应用持久化的显隐状态 + 窗口几何 + 分割比例
         cfg = self._ud.config()
         self._detail_btn.setChecked(cfg.get("detail_visible", True))
@@ -313,6 +205,28 @@ class MainWindow(QMainWindow):
         self._apply_hist_column_widths()
         self._refresh_history()
 
+    # ---- 兼容属性:旧代码/测试直接访问的内部状态 ----
+
+    @property
+    def _search_svc(self) -> SearchService | None:
+        return self._search_ctl.service
+
+    @_search_svc.setter
+    def _search_svc(self, value: SearchService | None) -> None:
+        self._search_ctl.service = value
+
+    @property
+    def _last_search_results(self) -> list:
+        return self._search_ctl.nodes
+
+    @property
+    def _import_running(self) -> bool:
+        return self._import_ctl.running
+
+    @property
+    def _import_progress_dialog(self):
+        return self._import_ctl.progress_dialog
+
     def _auto_reload_imports(self) -> None:
         """启动时自动重新导入上次记录的 MIB 文件(异步,不阻塞窗口显示)。"""
         files = self._ud.imports().get("files", [])
@@ -321,7 +235,7 @@ class MainWindow(QMainWindow):
         existing = [f for f in files if Path(f).exists()]
         if not existing:
             return
-        self._start_import(existing, auto=True)
+        self._import_ctl.start(existing, auto=True)
 
     def _build_legend(self) -> QWidget:
         """节点类型图例栏:6 种图标 + 文字说明。"""
@@ -500,72 +414,14 @@ class MainWindow(QMainWindow):
 
     def _import_paths(self, paths: list[str]) -> None:
         """导入给定文件路径(对话框/拖拽共用),异步执行。"""
-        self._start_import(paths, auto=False)
-
-    def _start_import(self, paths: list[str], *, auto: bool) -> None:
-        """派发导入任务;同一时刻只允许一个导入在跑。"""
-        if not paths:
-            return
-        if self._import_running:
-            self._status.setText("正在导入中,请稍候…")
-            return
-        self._import_running = True
-        self._import_auto = auto
-        self._import_paths_pending = list(paths)
-        self._import_cancel.clear()
-        if auto:
-            self._status.setText("正在重载上次导入的 MIB…")
-        else:
-            self._status.setText("正在导入 MIB…")
-            dialog = QProgressDialog(
-                "正在解析 MIB…", "取消", 0, max(1, len(paths)), self
-            )
-            dialog.setWindowTitle("导入 MIB")
-            dialog.setWindowModality(Qt.WindowModality.WindowModal)
-            dialog.setMinimumDuration(0)
-            dialog.setAutoClose(False)
-            dialog.setAutoReset(False)
-            dialog.canceled.connect(self._on_import_cancelled)
-            dialog.show()
-            self._import_progress_dialog = dialog
-        self._import_pool.start(
-            _ImportTask(
-                self._import, list(paths), self._import_signals, self._import_cancel
-            )
-        )
-
-    def _on_import_progress(self, index: int, total: int, path: str) -> None:
-        """导入进度:手动导入更新进度条,自动重载只更新状态栏。"""
-        name = Path(path).name
-        dialog = self._import_progress_dialog
-        if dialog is not None:
-            dialog.setMaximum(max(1, total))
-            dialog.setValue(index)
-            dialog.setLabelText(f"正在解析:{name}")
-        elif self._import_auto:
-            self._status.setText(f"正在重载:{name}")
+        self._import_ctl.start(paths, auto=False)
 
     def _on_import_cancelled(self) -> None:
-        """用户点击取消:置位取消标志,当前文件解析完后停止。"""
-        if not self._import_running:
-            return
-        self._import_cancel.set()
-        self._status.setText("正在取消导入…")
+        """用户点击取消(兼容旧入口)。"""
+        self._import_ctl.cancel()
 
-    def _on_import_finished(self, report: ImportReport) -> None:
-        """导入任务完成:在主线程装配树并按结果提示。"""
-        # 先取取消状态再关对话框:关闭 QProgressDialog 会补发 canceled,
-        # 若先关会把正常完成误判成"已取消"。
-        cancelled = self._import_cancel.is_set()
-        self._import_running = False
-        self._close_import_progress()
-        auto = self._import_auto
-        paths = self._import_paths_pending
-
-        if not auto and cancelled:
-            self._status.setText("已取消导入")
-            return
-
+    def _on_import_loaded(self, report: ImportReport, paths: list[str], auto: bool) -> None:
+        """导入完成:装配树并按结果提示。"""
         if not report.loaded_modules:
             if auto:
                 self._status.setText("自动重载失败,请手动导入")
@@ -592,15 +448,11 @@ class MainWindow(QMainWindow):
             f"{report.node_count} 节点"
         )
         if report.errors:
-            QMessageBox.warning(
-                self, "部分导入失败", "\n".join(report.errors)
-            )
+            QMessageBox.warning(self, "部分导入失败", "\n".join(report.errors))
 
-    def _on_import_failed(self, message: str) -> None:
-        """导入任务抛异常:关闭进度条并提示。"""
-        self._import_running = False
-        self._close_import_progress()
-        if self._import_auto:
+    def _on_import_failed(self, message: str, auto: bool) -> None:
+        """导入抛异常:自动重载只提示状态,手动导入弹错误框。"""
+        if auto:
             self._status.setText("自动重载失败,请手动导入")
             return
         QMessageBox.critical(
@@ -608,14 +460,6 @@ class MainWindow(QMainWindow):
             f"导入过程中发生异常:\n{message}"
             f"\n\n详情见日志:{default_log_path()}",
         )
-
-    def _close_import_progress(self) -> None:
-        """关闭并释放进度条(可重复调用)。"""
-        dialog = self._import_progress_dialog
-        self._import_progress_dialog = None
-        if dialog is not None:
-            dialog.close()
-            dialog.deleteLater()
 
     def _remember_import_dir(self, paths: list[str]) -> None:
         """记录首个导入文件所在目录,供下次文件对话框定位。"""
@@ -679,9 +523,7 @@ class MainWindow(QMainWindow):
             sources.insert(0, self._bundled_templates_path)
         self._templates = StringTemplateStore(*sources)
         self._templates.reload()
-        self._search_svc = SearchService(root=root)
-        # 树已重建,旧索引的在途搜索结果作废
-        self._search_generation += 1
+        self._search_ctl.service = SearchService(root=root)
 
     def _current_node(self) -> MibNode | None:
         idx = self._tree.currentIndex()
@@ -708,51 +550,12 @@ class MainWindow(QMainWindow):
                 self._open_builder(node)
 
     def _on_search(self, query: str) -> None:
-        """搜索入口:清空/派发到线程池,结果在 _on_search_finished 填充。"""
-        self._search_generation += 1
-        generation = self._search_generation
-        query = query.strip()
-        if self._search_svc is None or not query:
-            self._search_results.clear()
-            self._search_results.setVisible(False)
-            self._last_search_results = []
-            return
-        self._search_pool.start(
-            _SearchTask(self._search_svc, query, generation, self._search_signals)
-        )
-
-    def _on_search_finished(self, generation: int, results: list) -> None:
-        """线程池搜索完成:只有最新一次查询的结果会被采用。"""
-        if generation != self._search_generation:
-            return
-        self._last_search_results = [r.node for r in results]
-        self._search_results.clear()
-        for r in results:
-            dims = " ".join(_DIM_LABEL[d] for d in r.matched)
-            item = QListWidgetItem(f"{r.node.name} ({r.node.oid}) [{dims}]")
-            item.setIcon(icon("scalar" if r.node.is_constructible else "subtree"))
-            self._search_results.addItem(item)
-        if results:
-            self._select_node(results[0].node)
-            if len(results) >= SEARCH_LIMIT:
-                hint = QListWidgetItem(
-                    f"仅显示前 {SEARCH_LIMIT} 条结果,请细化关键词"
-                )
-                hint.setFlags(hint.flags() & ~Qt.ItemFlag.ItemIsEnabled)
-                self._search_results.addItem(hint)
-            self._search_results.setVisible(True)
-        else:
-            hint = QListWidgetItem("未找到匹配节点")
-            hint.setFlags(hint.flags() & ~Qt.ItemFlag.ItemIsEnabled)
-            self._search_results.addItem(hint)
-            self._search_results.setVisible(True)
+        """搜索入口(兼容旧调用):转发给搜索控制器。"""
+        self._search_ctl.search(query)
 
     def _on_search_result_activated(self) -> None:
         """结果列表项被点击/激活:跳转到对应节点。"""
-        row = self._search_results.currentRow()
-        if row < 0 or row >= len(self._last_search_results):
-            return
-        self._select_node(self._last_search_results[row])
+        self._search_ctl.activate_current()
 
     def _select_node(self, node: MibNode) -> None:
         """搜索/收藏定位:在树中展开并选中节点,更新属性面板。"""

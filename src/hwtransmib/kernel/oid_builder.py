@@ -79,28 +79,19 @@ class OidBuilder:
         return f"{node.oid}.{suffix}" if suffix else node.oid
 
     def _row_index_specs(self, node: MibNode):
-        """沿父链查找所属 ROW 的 index_specs。"""
-        parent = node.parent
-        while parent is not None:
-            if parent.index_specs:
-                return parent.index_specs
-            parent = parent.parent
-        return []
+        """所属表行的索引规格(领域逻辑在 MibNode 上,避免多处重复)。"""
+        return node.index_specs_of()
 
     def _row_raw_node(self, node: MibNode):
         """返回所属 ROW 的 PySnmp 原生节点对象。"""
-        ancestor = node.parent
-        while ancestor is not None:
-            if ancestor.node_type == NodeType.ROW and ancestor.module_name:
-                try:
-                    (raw,) = self._parser.import_symbols(
-                        ancestor.module_name, ancestor.name
-                    )
-                    return raw
-                except smi_error.SmiError:
-                    return None
-            ancestor = ancestor.parent
-        return None
+        row = node.row_ancestor()
+        if row is None or not row.module_name:
+            return None
+        try:
+            (raw,) = self._parser.import_symbols(row.module_name, row.name)
+            return raw
+        except smi_error.SmiError:
+            return None
 
     def _is_enum_name(self, spec, raw: str) -> bool:
         """raw 是否为该列的合法枚举名(仅对带枚举列有效)。"""

@@ -334,14 +334,15 @@ def test_cancelled_import_reports_status(make_window, qtbot):
 
     w = make_window()
     qtbot.addWidget(w)
-    w._import_running = True
-    w._import_auto = False
-    w._import_cancel.set()
+    ctl = w._import_ctl
+    ctl._running = True
+    ctl._auto = False
+    ctl._cancel_event.set()
 
-    w._on_import_finished(ImportReport(errors=["导入已取消"]))
+    ctl._on_finished(ImportReport(errors=["导入已取消"]))
 
     assert "已取消导入" in w._status.text()
-    assert not w._import_running
+    assert not ctl.running
 
 
 def test_startup_reload_is_deferred(fixtures_mibs_dir, tmp_path, qtbot):
