@@ -10,39 +10,15 @@ on:
 permissions:
   contents: write
 
+# 发布流程不互相取消:已开始的 tag 构建/上传必须跑完
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  # 发布前先跑测试:避免测试失败仍打出 release 包
+  # 复用统一测试套件(test-suite.yml),避免与 test.yml 各维护一份
   test:
-    runs-on: ubuntu-latest
-    env:
-      QT_QPA_PLATFORM: offscreen
-    steps:
-      - uses: actions/checkout@v5
-
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: "3.11"
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v8.2.0
-        with:
-          enable-cache: true
-          cache-dependency-glob: "uv.lock"
-
-      - name: Install Linux Qt dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libxkbcommon-x11-0 libegl1 libgl1 libdbus-1-3 \
-            xvfb
-
-      - name: Install dependencies
-        run: uv sync --extra dev
-
-      - name: Run tests
-        run: |
-          xvfb-run -a uv run pytest \
-            --cov=hwtransmib --cov-report=term --cov-fail-under=85
+    uses: ./.github/workflows/test-suite.yml
 
   build:
     needs: test
@@ -61,6 +37,9 @@ jobs:
             archive_cmd: cd dist && tar czf ../hwtransmib-linux.tar.gz hwtransmib && cd ..
 
     runs-on: ${{ matrix.os }}
+    env:
+      # 无 secrets 时签名步骤自动跳过(GitHub 不允许 if 里直接读 secrets)
+      HAS_APPLE_CERT: ${{ secrets.MACOS_CERT_P12 != '' }}
     steps:
       - uses: actions/checkout@v5
 
@@ -86,6 +65,31 @@ jobs:
 
       - name: Build with PyInstaller
         run: uv run pyinstaller --noconfirm hwtransmib.spec
+
+      - name: Sign & notarize (macOS, secrets required)
+        if: runner.os == 'macOS' && env.HAS_APPLE_CERT == 'true'
+        env:
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          echo "$MACOS_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "" build.keychain
+          security default-keychain -s build.keychain
+          security unlock-keychain -p "" build.keychain
+          security import "$RUNNER_TEMP/cert.p12" -k build.keychain \
+            -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -k "" build.keychain
+          codesign --force --deep --options runtime \
+            --sign "Developer ID Application" dist/HWTransMIB.app
+          ditto -c -k --keepParent dist/HWTransMIB.app "$RUNNER_TEMP/notarize.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" \
+            --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" \
+            --password "$APPLE_APP_PASSWORD" --wait
+          xcrun stapler staple dist/HWTransMIB.app
 
       - name: Package artifact
         run: ${{ matrix.archive_cmd }}

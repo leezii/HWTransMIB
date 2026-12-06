@@ -6,101 +6,15 @@ on:
   pull_request:
   workflow_dispatch:
 
+# 连续 push 时取消上一轮,避免排队跑全量矩阵
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 jobs:
-  lint:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: "3.11"
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v8.2.0
-        with:
-          enable-cache: true
-          cache-dependency-glob: "uv.lock"
-
-      - name: Install dependencies
-        run: uv sync --extra dev
-
-      - name: Lint (ruff)
-        run: uv run ruff check src tests tools
-
-      - name: Type check (mypy)
-        run: uv run mypy
-
-  test:
-    runs-on: ubuntu-latest
-    strategy:
-      # 一个版本失败不取消其余版本,获取完整兼容性全景
-      fail-fast: false
-      matrix:
-        # PySide6 6.11 用 cp310-abi3 stable ABI(requires-python <3.15,>=3.10),
-        # pysnmp 7.1 requires-python >=3.10,故 3.11-3.13 均有可用 wheel。
-        python-version: ["3.11", "3.12", "3.13"]
-    env:
-      # Qt 在无显示的 CI 上需 offscreen 平台插件,否则创建 widget 时段错误。
-      QT_QPA_PLATFORM: offscreen
-      # uv 默认读 .python-version(锁定 3.11),会重建 venv 覆盖矩阵版本。
-      # UV_PYTHON 让本 job 内所有 uv 命令统一用矩阵 Python 版本。
-      UV_PYTHON: ${{ matrix.python-version }}
-    steps:
-      - uses: actions/checkout@v5
-
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v6
-        with:
-          python-version: ${{ matrix.python-version }}
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v8.2.0
-        with:
-          enable-cache: true
-          cache-dependency-glob: "uv.lock"
-
-      - name: Install Linux Qt dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libxkbcommon-x11-0 libegl1 libgl1 libdbus-1-3 \
-            xvfb
-
-      - name: Install dependencies
-        # UV_PYTHON(job 级 env)让 uv 用矩阵版本解析,而非 uv.lock 固定的 3.11。
-        run: uv sync --extra dev
-
-      - name: Run tests
-        # xvfb-run 提供虚拟帧缓冲;配合 QT_QPA_PLATFORM=offscreen 双保险,
-        # 覆盖既需 offscreen 渲染又需真实 display 事件的场景。
-        # 覆盖率门槛防止测试增删导致覆盖回退(当前基线 87%)。
-        run: |
-          xvfb-run -a uv run pytest \
-            --cov=hwtransmib --cov-report=term --cov-fail-under=85
-
-  # macOS 冒烟:覆盖深色主题/文件对话框等平台差异(仅主 Python 版本)
-  test-macos:
-    runs-on: macos-latest
-    env:
-      QT_QPA_PLATFORM: offscreen
-    steps:
-      - uses: actions/checkout@v5
-
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: "3.11"
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v8.2.0
-        with:
-          enable-cache: true
-          cache-dependency-glob: "uv.lock"
-
-      - name: Install dependencies
-        run: uv sync --extra dev
-
-      - name: Run tests
-        run: |
-          uv run pytest --cov=hwtransmib --cov-report=term --cov-fail-under=85
+  # 具体步骤在可复用工作流里,test.yml 只负责触发与并发控制
+  suite:
+    uses: ./.github/workflows/test-suite.yml
