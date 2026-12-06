@@ -14,6 +14,7 @@ from __future__ import annotations
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from pysmi import error as pysmi_error
 from pysmi.codegen.pysnmp import PySnmpCodeGen
@@ -74,7 +75,7 @@ class _ContentsReader(CallbackReader):
         self._contents = contents
         self._mtimes = mtimes
 
-    def get_data(self, mibname, **options):
+    def get_data(self, mibname: str, **options: Any) -> tuple[MibInfo, str]:
         res = self._contents.get(mibname)
         if not res:
             raise pysmi_error.PySmiReaderFileNotFoundError(
@@ -232,7 +233,7 @@ class MibParser:
             raise MibParseError(f"找不到节点 {name}: {exc}") from exc
         return ".".join(map(str, oid))
 
-    def import_symbols(self, module: str, symbol: str):
+    def import_symbols(self, module: str, symbol: str) -> tuple[Any, ...]:
         """导入模块符号(返回 PySnmp 原生节点对象列表)。"""
         return self._builder.import_symbols(module, symbol)
 

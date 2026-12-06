@@ -56,6 +56,8 @@ jobs:
     env:
       # Qt 在无显示的 CI 上需 offscreen 平台插件,否则创建 widget 时段错误。
       QT_QPA_PLATFORM: offscreen
+      # 定时任务打开性能门禁;其余事件保持关闭
+      HWTRANMIB_PERF: ${{ github.event_name == 'schedule' && '1' || '0' }}
       # uv 默认读 .python-version(锁定 3.11),会重建 venv 覆盖矩阵版本。
       UV_PYTHON: ${{ matrix.python-version }}
     steps:

@@ -60,6 +60,7 @@ force-include = { "src/hwtransmib/kernel/standard_mibs" = "hwtransmib/kernel/sta
 testpaths = ["tests"]
 addopts = "-ra"
 qt_api = "pyside6"
+markers = ["perf: 性能基准/门禁(需 HWTRANMIB_PERF=1,默认跳过)"]
 # pysnmp/pysmi 仍调用 camelCase 弃用 API(importSymbols 等);PySMI 现场编译
 # MIB 生成的 .py 代码里也含弃用调用(归因到临时模块而非 pysnmp 包,无法按
 # 模块过滤)。按 message 过滤这些已知噪音,保留项目自身警告可见。
@@ -98,6 +99,11 @@ files = ["src", "tools"]
 ignore_missing_imports = true
 check_untyped_defs = true
 warn_unused_ignores = true
+
+[[tool.mypy.overrides]]
+# 内核是纯逻辑(无 Qt),先从这里收紧;UI 层仍是宽松模式
+module = "hwtransmib.kernel.*"
+disallow_untyped_defs = true
 
 [dependency-groups]
 dev = [

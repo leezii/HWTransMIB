@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 from pysnmp.smi import error
 
@@ -16,6 +17,18 @@ from hwtransmib.kernel.mib_parser import MibParser
 from hwtransmib.kernel.model import IndexSpec, MibNode, NodeType
 
 logger = logging.getLogger(__name__)
+
+#: _probe 返回的节点属性元组(module, sym, syntax, access, status, desc, units, index_specs)
+ProbeResult = tuple[
+    str | None,
+    Any,
+    str | None,
+    str | None,
+    str | None,
+    str | None,
+    str | None,
+    list[IndexSpec] | None,
+]
 
 
 class MibTreeBuilder:
@@ -74,7 +87,7 @@ class MibTreeBuilder:
         cache[oid_str] = node
         return True
 
-    def _probe(self, oid: tuple[int, ...]):
+    def _probe(self, oid: tuple[int, ...]) -> ProbeResult:
         """探测节点属性。
 
         返回 (module, sym_obj, syntax, access, status, desc, units, index_specs)。
@@ -104,7 +117,7 @@ class MibTreeBuilder:
                 pass
         return module, sym, syntax, access, status, desc, units, index_specs
 
-    def _classify(self, sym) -> NodeType:
+    def _classify(self, sym: Any) -> NodeType:
         """根据 PySnmp 节点对象类名推断 NodeType。"""
         if sym is None:
             return NodeType.SUBTREE
@@ -119,7 +132,7 @@ class MibTreeBuilder:
             return NodeType.SCALAR
         return NodeType.SUBTREE
 
-    def _syntax_name(self, sym) -> str | None:
+    def _syntax_name(self, sym: Any) -> str | None:
         """安全获取 SYNTAX 类型名(用类名,避免 pyasn1 schema 对象的 bool 异常)。"""
         try:
             syn = sym.getSyntax()
@@ -131,7 +144,7 @@ class MibTreeBuilder:
         # 用类名作为类型标识,避免触发 pyasn1 schema 对象的 __bool__
         return type(syn).__name__
 
-    def _call(self, sym, method: str) -> str | None:
+    def _call(self, sym: Any, method: str) -> str | None:
         fn = getattr(sym, method, None)
         if not callable(fn):
             return None
@@ -147,7 +160,7 @@ class MibTreeBuilder:
             logger.debug("调用 %s 返回值的 str() 失败,回退类名", method, exc_info=True)
             return type(value).__name__
 
-    def _extract_index_specs(self, sym) -> list[IndexSpec] | None:
+    def _extract_index_specs(self, sym: Any) -> list[IndexSpec] | None:
         """从 ROW 节点提取 INDEX 列定义。仅 MibTableRow 有 indexNames。"""
         index_names = getattr(sym, "indexNames", None)
         if not index_names:
@@ -167,7 +180,9 @@ class MibTreeBuilder:
             ))
         return specs
 
-    def _syntax_info_of_symbol(self, module: str, name: str):
+    def _syntax_info_of_symbol(
+        self, module: str, name: str
+    ) -> tuple[str | None, bool, list[tuple[str, int]]]:
         """返回 (syntax 名, 是否整数类型, 枚举值列表)。
 
         用 PySnmp syntax 对象的基类链判断整数(准确覆盖 TC 包装类型如
@@ -186,7 +201,7 @@ class MibTreeBuilder:
             logger.debug("读取符号 %s.%s 的 syntax 信息失败", module, name, exc_info=True)
             return None, False, []
 
-    def _extract_named_values(self, syn) -> list[tuple[str, int]]:
+    def _extract_named_values(self, syn: Any) -> list[tuple[str, int]]:
         """从 syntax 对象提取枚举值 (name, value) 列表;无枚举返回空列表。"""
         nv = getattr(syn, "namedValues", None)
         if nv is None:

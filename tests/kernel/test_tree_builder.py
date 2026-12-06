@@ -103,3 +103,148 @@ def test_node_count_matches_actual_nodes(fixtures_mibs_dir):
 
     assert builder.node_count == len(seen)
 
+
+
+# ---- 异常/边界分支(覆盖 _probe/_call/_syntax_* 的兜底路径)----
+
+from pysnmp.smi import error as smi_error  # noqa: E402
+
+from hwtransmib.kernel.model import IndexSpec  # noqa: E402
+
+
+class _FailingView:
+    """get_node_location / get_next_node_name 均抛 SmiError。"""
+
+    def get_node_location(self, oid):
+        raise smi_error.SmiError("no location")
+
+    def get_first_node_name(self):
+        return (0,), ("itu-t",), None
+
+    def get_next_node_name(self, oid):
+        raise smi_error.SmiError("done")
+
+    def get_node_name(self, name, module):
+        raise smi_error.SmiError("no name")
+
+
+class _OkView:
+    def get_node_location(self, oid):
+        return "IF-MIB", "ifDescr", None
+
+    def get_node_name(self, name, module):
+        return (1, 3, 6), None, None
+
+
+class _FakeParser:
+    def __init__(self, view=None, import_raises: bool = False) -> None:
+        self.view = view or _FailingView()
+        self._import_raises = import_raises
+        self.imported: list[tuple[str, str]] = []
+
+    def import_symbols(self, module, name):
+        if self._import_raises:
+            raise smi_error.SmiError("missing")
+        self.imported.append((module, name))
+        return (object(),)
+
+
+def test_build_stops_when_traversal_raises():
+    """get_next_node_name 抛 SmiError → 停止遍历,只保留根节点。"""
+    builder = MibTreeBuilder(_FakeParser())
+    root = builder.build()
+
+    assert root.oid == "1"
+    assert root.children == []
+    assert builder.node_count == 1
+
+
+def test_probe_returns_empty_when_location_fails():
+    builder = MibTreeBuilder(_FakeParser())
+    assert builder._probe((1, 3)) == (None,) * 8
+
+
+def test_probe_swallows_import_error():
+    builder = MibTreeBuilder(_FakeParser(view=_OkView(), import_raises=True))
+    module, sym, syntax, access, status, desc, units, specs = builder._probe((1, 3))
+
+    assert module == "IF-MIB"
+    assert sym is None and syntax is None and access is None
+    assert status is None and desc is None and units is None and specs is None
+
+
+def test_classify_unknown_symbol_falls_back_to_subtree():
+    builder = MibTreeBuilder(_FakeParser())
+    assert builder._classify(object()) is NodeType.SUBTREE
+
+
+def test_syntax_name_returns_none_on_error():
+    class _BadSyntax:
+        def getSyntax(self):
+            raise RuntimeError("boom")
+
+    builder = MibTreeBuilder(_FakeParser())
+    assert builder._syntax_name(_BadSyntax()) is None
+
+
+def test_call_with_non_callable_returns_none():
+    builder = MibTreeBuilder(_FakeParser())
+    assert builder._call(object(), "getStatus") is None
+
+
+def test_call_returns_none_when_method_raises():
+    class _Raising:
+        def getStatus(self):
+            raise RuntimeError("boom")
+
+    builder = MibTreeBuilder(_FakeParser())
+    assert builder._call(_Raising(), "getStatus") is None
+
+
+def test_call_falls_back_to_type_name_when_str_raises():
+    class _BadStr:
+        def __str__(self):
+            raise RuntimeError("boom")
+
+    class _Holder:
+        def getStatus(self):
+            return _BadStr()
+
+    builder = MibTreeBuilder(_FakeParser())
+    assert builder._call(_Holder(), "getStatus") == "_BadStr"
+
+
+def test_extract_index_specs_uses_fallbacks_when_symbols_missing():
+    """索引列的 OID/syntax 查不到时仍生成 spec,不抛异常。"""
+    class _Row:
+        indexNames = ((False, "MISSING-MIB", "idx"),)
+
+    # 符号导入失败 → OID 为空串、syntax 回退 INTEGER,但 spec 仍可用
+    builder = MibTreeBuilder(_FakeParser(import_raises=True))
+    specs = builder._extract_index_specs(_Row())
+
+    assert specs is not None
+    assert len(specs) == 1
+    assert isinstance(specs[0], IndexSpec)
+    assert specs[0].column_name == "idx"
+    assert specs[0].column_oid == ""
+    assert specs[0].syntax == "INTEGER"
+    assert specs[0].is_integer is False
+
+
+def test_extract_named_values_swallows_broken_mapping():
+    class _BrokenItems:
+        def items(self):
+            raise RuntimeError("boom")
+
+    class _Syntax:
+        namedValues = _BrokenItems()
+
+    builder = MibTreeBuilder(_FakeParser())
+    assert builder._extract_named_values(_Syntax()) == []
+
+
+def test_classify_none_returns_subtree():
+    """没有符号对象(探测失败)时按子树处理。"""
+    builder = MibTreeBuilder(_FakeParser())
+    assert builder._classify(None) is NodeType.SUBTREE
