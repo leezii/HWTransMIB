@@ -115,3 +115,21 @@ def test_search_result_is_dataclass():
     idx = SearchIndex(_make_tree())
     results = idx.search("descr")
     assert all(isinstance(r, SearchResult) for r in results)
+
+
+def test_index_is_snapshot_of_lowercased_fields():
+    """索引构建后就应固化小写字段,不再依赖搜索时的实时 lower()。"""
+    node = MibNode("1.1", "ifDescr", NodeType.COLUMN,
+                   description="Interface description", parent=None)
+    root = MibNode("1", "root", NodeType.SUBTREE)
+    root.children = [node]
+    node.parent = root
+
+    idx = SearchIndex(root)
+    # 构建后改名/改描述,索引仍按构建时的内容命中(证明预计算生效)
+    node.name = "renamed"
+    node.description = "changed"
+
+    names = [r.node.name for r in idx.search("ifdescr")]
+    assert "renamed" in names
+    assert any(r.node.name == "renamed" for r in idx.search("interface"))

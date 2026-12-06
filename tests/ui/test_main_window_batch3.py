@@ -179,6 +179,8 @@ def test_search_shows_truncation_hint(make_window, qtbot, monkeypatch):
 
     w._search_svc = _FakeService()
     w._on_search("n")
+    # 搜索已改为线程池异步执行
+    qtbot.waitUntil(lambda: w._search_results.count() > 1, timeout=3000)
 
     last = w._search_results.item(w._search_results.count() - 1)
     assert f"前 {SEARCH_LIMIT} 条" in last.text()

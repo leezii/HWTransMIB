@@ -632,7 +632,7 @@ def test_search_no_result_shows_hint(make_window, qtbot):
     w._search_svc = FakeSvc()
     w.show()
     w._on_search("zzzznotfound")
-    assert w._search_results.isVisible()
+    qtbot.waitUntil(lambda: w._search_results.isVisible(), timeout=3000)
     texts = [w._search_results.item(r).text()
              for r in range(w._search_results.count())]
     assert "未找到匹配节点" in texts

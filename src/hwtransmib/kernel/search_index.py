@@ -21,14 +21,22 @@ class SearchResult:
 
 
 class SearchIndex:
-    """对所有节点建立索引,支持名称/OID/描述的子串匹配。"""
+    """对所有节点建立索引,支持名称/OID/描述的子串匹配。
+
+    构建时预计算小写字段:搜索是每个按键都会走的路径,避免对长描述反复
+    lower()。索引是构建时快照,之后节点改名不影响已建索引。
+    """
 
     def __init__(self, root: MibNode) -> None:
         self._nodes: list[MibNode] = []
+        self._name_lower: list[str] = []
+        self._description_lower: list[str] = []
         self._collect(root)
 
     def _collect(self, node: MibNode) -> None:
         self._nodes.append(node)
+        self._name_lower.append(node.name.lower())
+        self._description_lower.append((node.description or "").lower())
         for child in node.children:
             self._collect(child)
 
@@ -40,16 +48,16 @@ class SearchIndex:
         raw_query = query.strip()
         exact: list[SearchResult] = []
         partial: list[SearchResult] = []
-        for node in self._nodes:
+        for index, node in enumerate(self._nodes):
             if node.oid == raw_query:
                 exact.append(SearchResult(node, ["oid"]))
                 continue
             matched = []
-            if q in node.name.lower():
+            if q in self._name_lower[index]:
                 matched.append("name")
-            if q in node.oid.lower():
+            if q in node.oid:
                 matched.append("oid")
-            if q in (node.description or "").lower():
+            if q in self._description_lower[index]:
                 matched.append("description")
             if matched:
                 partial.append(SearchResult(node, matched))

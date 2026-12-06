@@ -13,7 +13,7 @@ import base64
 import logging
 from pathlib import Path
 
-from PySide6.QtCore import QMimeData, Qt
+from PySide6.QtCore import QMimeData, QObject, QRunnable, Qt, QThreadPool, Signal
 from PySide6.QtGui import (
     QAction,
     QDragEnterEvent,
@@ -74,6 +74,41 @@ from hwtransmib.ui.search_box import SearchBox
 
 logger = logging.getLogger(__name__)
 
+
+class _SearchSignals(QObject):
+    """搜索任务回主线程用的信号载体(由窗口持有,避免随任务析构)。"""
+
+    finished = Signal(int, list)
+
+
+class _SearchTask(QRunnable):
+    """在线程池中执行一次搜索,结果通过信号排队回主线程。
+
+    搜索是纯 CPU 计算(遍历 SearchIndex),不触碰 Qt 对象;带回的
+    SearchResult 只在主线程被使用。generation 用于丢弃过期任务的结果。
+    """
+
+    def __init__(
+        self,
+        service: SearchService,
+        query: str,
+        generation: int,
+        signals: _SearchSignals,
+    ) -> None:
+        super().__init__()
+        self._service = service
+        self._query = query
+        self._generation = generation
+        self._signals = signals
+
+    def run(self) -> None:
+        try:
+            results = self._service.search(self._query)
+        except Exception:  # 搜索失败不应拖垮应用,降级为空结果
+            logger.exception("搜索失败: %s", self._query)
+            results = []
+        self._signals.finished.emit(self._generation, results)
+
 # 搜索命中维度 → 中文标签
 _DIM_LABEL = {"name": "名称", "oid": "OID", "description": "描述"}
 
@@ -124,6 +159,12 @@ class MainWindow(QMainWindow):
         self._search_svc: SearchService | None = None
         self._model: MibTreeModel | None = None
         self._last_search_results: list = []
+        # 搜索在线程池执行;generation 用于丢弃过期结果
+        self._search_generation = 0
+        self._search_pool = QThreadPool(self)
+        self._search_pool.setMaxThreadCount(1)
+        self._search_signals = _SearchSignals(self)
+        self._search_signals.finished.connect(self._on_search_finished)
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -501,6 +542,8 @@ class MainWindow(QMainWindow):
         self._templates = StringTemplateStore(*sources)
         self._templates.reload()
         self._search_svc = SearchService(root=root)
+        # 树已重建,旧索引的在途搜索结果作废
+        self._search_generation += 1
 
     def _current_node(self) -> MibNode | None:
         idx = self._tree.currentIndex()
@@ -527,13 +570,23 @@ class MainWindow(QMainWindow):
                 self._open_builder(node)
 
     def _on_search(self, query: str) -> None:
-        """搜索:填充结果列表,跳转第一项。"""
+        """搜索入口:清空/派发到线程池,结果在 _on_search_finished 填充。"""
+        self._search_generation += 1
+        generation = self._search_generation
+        query = query.strip()
         if self._search_svc is None or not query:
             self._search_results.clear()
             self._search_results.setVisible(False)
             self._last_search_results = []
             return
-        results = self._search_svc.search(query)
+        self._search_pool.start(
+            _SearchTask(self._search_svc, query, generation, self._search_signals)
+        )
+
+    def _on_search_finished(self, generation: int, results: list) -> None:
+        """线程池搜索完成:只有最新一次查询的结果会被采用。"""
+        if generation != self._search_generation:
+            return
         self._last_search_results = [r.node for r in results]
         self._search_results.clear()
         for r in results:
