@@ -192,10 +192,10 @@ def _write_templates(path, entries):
     )
 
 
-def _import_if_mib(w, fixtures_mibs_dir, monkeypatch):
+def _import_if_mib(w, fixtures_mibs_dir, monkeypatch, qtbot):
     _patch_dialog(monkeypatch, [str(fixtures_mibs_dir / "IF-MIB")])
     w._on_import()
-    qtbot_import_done(w)
+    qtbot.waitUntil(lambda: not w._import_running, timeout=20000)
 
 
 def test_default_bundled_templates_path_resolved(make_window, qtbot):
@@ -220,7 +220,7 @@ def test_builtin_templates_loaded_after_import(
     )
     qtbot.addWidget(w)
 
-    _import_if_mib(w, fixtures_mibs_dir, monkeypatch)
+    _import_if_mib(w, fixtures_mibs_dir, monkeypatch, qtbot)
 
     assert w._templates is not None
     assert w._templates.lookup(IF_DESCR_OID) == "builtin-value"
@@ -250,7 +250,7 @@ def test_user_templates_override_builtin(
     )
     qtbot.addWidget(w)
 
-    _import_if_mib(w, fixtures_mibs_dir, monkeypatch)
+    _import_if_mib(w, fixtures_mibs_dir, monkeypatch, qtbot)
 
     assert w._templates is not None
     assert w._templates.lookup(IF_DESCR_OID) == "user-value"
@@ -271,22 +271,10 @@ def test_missing_user_templates_falls_back_to_builtin(
     )
     qtbot.addWidget(w)
 
-    _import_if_mib(w, fixtures_mibs_dir, monkeypatch)
+    _import_if_mib(w, fixtures_mibs_dir, monkeypatch, qtbot)
 
     assert w._templates is not None
     assert w._templates.lookup(IF_DESCR_OID) == "builtin-value"
-
-
-def qtbot_import_done(window, timeout: int = 20000) -> None:
-    """等待窗口当前的异步导入任务结束。"""
-    from PySide6.QtTest import QTest
-
-    QTest.qWait(0)
-    deadline = timeout
-    while window._import_running and deadline > 0:
-        QTest.qWait(10)
-        deadline -= 10
-    assert not window._import_running, "导入任务超时未结束"
 
 
 # ---- 异步导入 ----

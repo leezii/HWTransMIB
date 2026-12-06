@@ -18,7 +18,8 @@ ROOT = Path(__file__).resolve().parents[1]
 BUNDLE = ROOT / "dist" / "HWTransMIB.app"
 BUNDLE_EXE = BUNDLE / "Contents" / "MacOS" / "hwtransmib"
 SMOKE_HOME = ROOT / "build" / "smoke-home"
-STARTUP_GRACE_SECONDS = 20
+STARTUP_GRACE_SECONDS = 20  # 上限
+MIN_ALIVE_SECONDS = 3  # 日志出现后再确认存活一小段时间
 
 
 def _another_instance_running() -> bool:
@@ -62,20 +63,25 @@ def test_bundle_starts_and_logs(tmp_path: Path) -> None:
         text=True,
     )
     try:
-        deadline = time.monotonic() + STARTUP_GRACE_SECONDS
+        started = time.monotonic()
+        deadline = started + STARTUP_GRACE_SECONDS
+        log_path = None
         while time.monotonic() < deadline:
             if process.poll() is not None:
                 break
-            time.sleep(0.25)
+            # 日志文件出现即说明已进入初始化;再确认存活几秒即可收工,
+            # 不必固定等满宽限期(启动通常 2-3 秒)。
+            log_files = list(home.rglob("hwtransmib.log"))
+            if log_files and time.monotonic() - started >= MIN_ALIVE_SECONDS:
+                log_path = log_files[0]
+                break
+            time.sleep(0.1)
         assert process.poll() is None, (
             "打包产物启动后立即退出(退出码 "
             f"{process.poll()})。\nstderr:\n{process.stderr.read() if process.stderr else ''}"
         )
 
-        # 日志目录随平台/旧目录兼容变化,直接搜索即可
-        log_files = list(home.rglob("hwtransmib.log"))
-        assert log_files, "启动后未生成日志文件,可能未进入应用初始化流程"
-        log_path = log_files[0]
+        assert log_path is not None, "启动后未生成日志文件,可能未进入应用初始化流程"
         log_text = log_path.read_text(encoding="utf-8", errors="replace")
         assert "Traceback" not in log_text, f"启动日志出现异常:\n{log_text[-2000:]}"
     finally:
