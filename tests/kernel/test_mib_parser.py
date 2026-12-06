@@ -74,3 +74,11 @@ def test_reimport_cleans_previous_parser(fixtures_mibs_dir):
     assert old_dir.is_dir()
     svc.import_files([str(fixtures_mibs_dir / "IF-MIB")])
     assert not old_dir.exists()
+
+
+def test_warm_up_compiler_is_idempotent():
+    """预热 PySMI 词法器:首次构建后重复调用直接返回,不抛异常。"""
+    from hwtransmib.kernel.mib_parser import warm_up_compiler
+
+    warm_up_compiler()
+    warm_up_compiler()

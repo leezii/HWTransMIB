@@ -6,6 +6,8 @@
 - 文件对话框复用上次导入目录
 - 拖拽本地 MIB 文件导入
 """
+from pathlib import Path
+
 import pytest
 from PySide6.QtCore import QMimeData, QPoint, QUrl
 from PySide6.QtWidgets import QTableWidget, QTableWidgetItem
@@ -238,5 +240,6 @@ def test_drop_imports_local_files(make_window, qtbot, fixtures_mibs_dir, monkeyp
     ])
     w.dropEvent(event)
 
-    assert captured == [[str(fixtures_mibs_dir / "IF-MIB")]]
+    # Windows 下 QUrl.toLocalFile() 用正斜杠,Path 归一化后再比较
+    assert [Path(p) for p in captured[0]] == [fixtures_mibs_dir / "IF-MIB"]
     assert event.accepted

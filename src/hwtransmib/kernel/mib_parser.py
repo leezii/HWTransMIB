@@ -11,7 +11,9 @@ MIB 源文件。本模块在 parse() 中先用 PySMI 的 MibCompiler 把纯文�
 """
 from __future__ import annotations
 
+import logging
 import tempfile
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -88,6 +90,31 @@ class _ContentsReader(CallbackReader):
             ),
             res,
         )
+
+
+# PySMI/PLY 首次调用 lex.lex 时会编译一个巨大的主正则;在非主线程里首次
+# 编译曾在 CI(Ubuntu + CPython 3.11)触发段错误。这里在主线程预热一次,
+# 让后续工作线程直接命中 re 模块的编译缓存。
+logger = logging.getLogger(__name__)
+
+_warm_lock = threading.Lock()
+_warmed = False
+
+# PySMI 的解析器/词法器共享部分全局状态,串行化编译更稳妥。
+_compile_lock = threading.Lock()
+
+
+def warm_up_compiler() -> None:
+    """在主线程预热 PySMI 词法器(幂等,首次约 20ms)。"""
+    global _warmed
+    with _warm_lock:
+        if _warmed:
+            return
+        try:
+            _RelaxedParser()
+        except Exception:  # 预热失败不影响真正导入(仍会按原路径重试)
+            logging.getLogger(__name__).debug("PySMI 预热失败", exc_info=True)
+        _warmed = True
 
 
 class MibParser:
@@ -172,23 +199,25 @@ class MibParser:
         """
         out_dir = self._compile_out
 
-        mc = MibCompiler(_RelaxedParser(), PySnmpCodeGen(), PyFileWriter(out_dir))
-        # 显式导入的 MIB: 按模块名提供内容(str),优先命中
-        if self._user_contents:
-            mc.add_sources(
-                _ContentsReader(self._user_contents, self._user_mtimes)
-            )
-        # 内置标准 MIB 纯文本目录作依赖来源
-        std_dir = _bundled_standard_mibs_dir()
-        if Path(std_dir).is_dir():
-            mc.add_sources(FileReader(std_dir))
-        # 用户私有 MIB 目录(同目录跨文件依赖、extra_sources 兜底)
-        for src in self._sources:
-            mc.add_sources(FileReader(src))
-        # 先查持久缓存(mtime 未变则跳过编译),StubSearcher 兜底强制编译
-        mc.add_searchers(PyFileSearcher(out_dir), StubSearcher())
+        # PySMI/PLY 共享全局状态,串行化整个编译过程
+        with _compile_lock:
+            mc = MibCompiler(_RelaxedParser(), PySnmpCodeGen(), PyFileWriter(out_dir))
+            # 显式导入的 MIB: 按模块名提供内容(str),优先命中
+            if self._user_contents:
+                mc.add_sources(
+                    _ContentsReader(self._user_contents, self._user_mtimes)
+                )
+            # 内置标准 MIB 纯文本目录作依赖来源
+            std_dir = _bundled_standard_mibs_dir()
+            if Path(std_dir).is_dir():
+                mc.add_sources(FileReader(std_dir))
+            # 用户私有 MIB 目录(同目录跨文件依赖、extra_sources 兜底)
+            for src in self._sources:
+                mc.add_sources(FileReader(src))
+            # 先查持久缓存(mtime 未变则跳过编译),StubSearcher 兜底强制编译
+            mc.add_searchers(PyFileSearcher(out_dir), StubSearcher())
 
-        compiled = mc.compile(*module_names)
+            compiled = mc.compile(*module_names)
         for name, status in compiled.items():
             status_str = str(status)
             # 仅用户请求的模块失败才记录错误(标准依赖被顺带编译不算)

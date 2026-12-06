@@ -9,6 +9,7 @@
 - **OID 树根节点重复插入 iso(1)**:遍历到 `iso(1)` 时原守卫把它当普通节点插到根下,UI 出现两层 `iso`、节点数多算 1;现在跳过根节点,并用 cache 长度计数(顺带修掉被跳过的 `itu-t(0.x)` 也计数的问题)
 - **字符串索引列的数字输入被误当整数**:`DisplayString`/`SnmpAdminString` 索引输入 `"100"` 时曾被转成 int 交给 PySnmp,按定长字符串编码而抛 `ValueConstraintError` 或生成错误 OID;现在 `is_integer=False` 时一律按字符串编码,`isdigit` 兜底只用于旧数据
 - **取消导入被误判**:关闭 `QProgressDialog` 会补发 `canceled`,导致正常完成被当成"已取消";改为先取取消状态再关对话框
+- **后台导入偶发崩溃加固**:PySMI/PLY 首次编译巨型正则若发生在工作线程,曾在 CI 的 CPython 3.11 上触发段错误;现在导入前在主线程预热词法器,并用全局锁串行化 PySMI 编译
 
 ### 性能
 

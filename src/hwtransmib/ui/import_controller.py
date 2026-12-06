@@ -12,6 +12,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, Signal
 from PySide6.QtWidgets import QProgressDialog, QWidget
 
+from hwtransmib.kernel.mib_parser import warm_up_compiler
 from hwtransmib.services.import_service import ImportReport, ImportService
 
 logger = logging.getLogger(__name__)
@@ -107,6 +108,9 @@ class ImportController(QObject):
         if self._running:
             self.status_changed.emit("正在导入中,请稍候…")
             return False
+        # 在主线程预热 PySMI 词法器:首次编译巨大正则若发生在工作线程,
+        # 曾在 CI 的 CPython 3.11 上触发段错误。
+        warm_up_compiler()
         self._running = True
         self._auto = auto
         self._paths = list(paths)

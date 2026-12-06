@@ -1,6 +1,7 @@
 """数据/缓存目录的唯一出处:平台惯例 + 旧目录兼容 + 缓存版本化。"""
 from __future__ import annotations
 
+import pathlib
 import sys
 
 import pytest
@@ -12,8 +13,12 @@ from hwtransmib.persistence.user_data import UserData
 
 @pytest.fixture
 def home(tmp_path, monkeypatch):
-    """把 HOME 指向临时目录,避免碰到真实用户数据。"""
-    monkeypatch.setenv("HOME", str(tmp_path))
+    """把 Path.home() 指向临时目录。
+
+    不能只设置 HOME 环境变量:Windows 上 Path.home() 走 USERPROFILE,
+    不会读 HOME,测试会落到真实用户目录。
+    """
+    monkeypatch.setattr(pathlib.Path, "home", classmethod(lambda cls: tmp_path))
     return tmp_path
 
 

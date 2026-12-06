@@ -53,15 +53,17 @@ def test_source_mtime_change_invalidates_cache(fixtures_mibs_dir, tmp_path):
 
     service1 = _import(fixtures_mibs_dir, cache, source)
     compiled = cache / "IF-MIB.py"
-    first_mtime = compiled.stat().st_mtime_ns
     service1.get_parser().close()
 
-    # 让源文件比编译产物更新
-    newer = time.time() + 10
+    # 显式把产物改老、源文件改新:不依赖平台时间戳精度,Windows 上也能稳定失效
+    old = time.time() - 3600
+    os.utime(compiled, (old, old))
+    old_mtime_ns = compiled.stat().st_mtime_ns
+    newer = time.time() + 3600
     os.utime(source, (newer, newer))
 
     service2 = _import(fixtures_mibs_dir, cache, source)
-    assert compiled.stat().st_mtime_ns != first_mtime
+    assert compiled.stat().st_mtime_ns != old_mtime_ns
     service2.get_parser().close()
 
 
