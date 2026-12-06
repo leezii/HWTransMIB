@@ -8,6 +8,15 @@ import sys
 
 from PyInstaller.utils.hooks import collect_data_files
 
+# Qt 裁剪策略放在 tools/qt_trim.py(纯函数,有单元测试与产物断言)。
+# SPECPATH 由 PyInstaller 注入,指向本文件所在目录。
+sys.path.insert(0, globals().get("SPECPATH", "."))
+from tools.qt_trim import (  # noqa: E402
+    UNUSED_PYSIDE6_MODULES,
+    prune_binaries,
+    prune_datas,
+)
+
 block_cipher = None
 
 a = Analysis(
@@ -28,12 +37,16 @@ a = Analysis(
     hiddenimports=["PySide6"],
     hookspath=[],
     runtime_hooks=[],
-    excludes=[],
+    excludes=list(UNUSED_PYSIDE6_MODULES),
     win_no_prefer_redirects=False,
     win_private_assemblies=False,
     cipher=block_cipher,
     noarchive=False,
 )
+
+# 未使用的 Qt 框架、绑定模块、插件与多余语言翻译在打包前剔除。
+a.binaries = prune_binaries(a.binaries)
+a.datas = prune_datas(a.datas)
 
 pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
 

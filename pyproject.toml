@@ -93,7 +93,7 @@ ignore = ["B008"]
 
 [tool.mypy]
 python_version = "3.11"
-files = ["src"]
+files = ["src", "tools"]
 # 第三方 MIB 库(PySnmp/PySMI)与部分 PySide6 动态 API 无完整类型信息
 ignore_missing_imports = true
 check_untyped_defs = true
