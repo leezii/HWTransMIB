@@ -19,6 +19,20 @@ from tools.qt_trim import (  # noqa: E402
 
 block_cipher = None
 
+
+def _icon_path() -> str:
+    """按平台选择图标格式:macOS .icns、Windows .ico、其余 .png。
+
+    PyInstaller 在 Windows 只接受 .ico;Pillow 已从开发依赖移除,不能再
+    依赖它把 png 自动转 ico。
+    """
+    base = "src/hwtransmib/ui/resources"
+    if sys.platform == "darwin":
+        return f"{base}/app-icon.icns"
+    if sys.platform.startswith("win"):
+        return f"{base}/app-icon.ico"
+    return f"{base}/app-icon.png"
+
 a = Analysis(
     ["src/hwtransmib/ui/app.py"],
     pathex=["src"],
@@ -66,7 +80,7 @@ if sys.platform == "darwin":
         upx=True,
         runtime_tmpdir=None,
         console=False,
-        icon="src/hwtransmib/ui/resources/app-icon.icns",
+        icon=_icon_path(),
     )
     coll = COLLECT(
         exe,
@@ -81,7 +95,7 @@ if sys.platform == "darwin":
     app = BUNDLE(
         coll,
         name="HWTransMIB.app",
-        icon="src/hwtransmib/ui/resources/app-icon.icns",
+        icon=_icon_path(),
         bundle_identifier="com.hwtransmib.app",
     )
 else:
@@ -99,5 +113,5 @@ else:
         upx=True,
         runtime_tmpdir=None,
         console=False,
-        icon="src/hwtransmib/ui/resources/app-icon.png",
+        icon=_icon_path(),
     )

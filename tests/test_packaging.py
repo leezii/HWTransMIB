@@ -95,3 +95,16 @@ def test_built_bundle_excludes_unused_qt_modules():
         languages = {_translation_language(p.name) for p in translations.glob("*.qm")}
         assert languages <= {"en", "zh_CN", "zh_TW"}, f"存在多余翻译: {languages}"
 
+
+
+def test_windows_build_uses_ico_icon():
+    """PyInstaller 在 Windows 上只接受 .ico(无 Pillow 时不能自动转换 png)。"""
+    ico = ROOT / "src" / "hwtransmib" / "ui" / "resources" / "app-icon.ico"
+    assert ico.is_file(), "Windows 打包需要 app-icon.ico"
+
+    data = ico.read_bytes()
+    assert data[:4] == b"\x00\x00\x01\x00", "不是合法的 ICO 头"
+
+    spec_text = (ROOT / "hwtransmib.spec").read_text(encoding="utf-8")
+    assert "app-icon.ico" in spec_text
+    assert 'startswith("win")' in spec_text

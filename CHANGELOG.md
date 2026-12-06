@@ -31,6 +31,7 @@
 
 - 测试套件抽成可复用工作流 `test-suite.yml`,`test.yml` 与 `build.yml` 共用;补 Windows 3.11 测试、并发控制
 - 发布链路增加可选的 macOS 签名/公证步骤(以 `HAS_APPLE_CERT` 门控,缺少 secrets 时自动跳过)
+- **修复 Windows 打包**:Pillow 移除后 PyInstaller 无法把 png 转成 ico,Windows 构建直接失败;新增 `app-icon.ico`(PNG 压缩的 256×256 ICO),spec 按平台选择 icns/ico/png
 
 ### 兼容性
 
