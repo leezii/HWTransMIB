@@ -15,8 +15,8 @@ from hwtransmib.kernel.tree_builder import MibTreeBuilder
 def root(fixtures_mibs_dir):
     parser = MibParser(
         extra_sources=[str(fixtures_mibs_dir),
-                       "src/hwtransmib/kernel/standard_mibs"]
-    )
+                       "src/hwtransmib/kernel/standard_mibs"],
+            )
     parser.parse(["SNMP-COMMUNITY-MIB"])
     return MibTreeBuilder(parser).build()
 
@@ -40,8 +40,8 @@ def test_implied_string_oid_no_length_prefix(root, fixtures_mibs_dir):
     """
     parser = MibParser(
         extra_sources=[str(fixtures_mibs_dir),
-                       "src/hwtransmib/kernel/standard_mibs"]
-    )
+                       "src/hwtransmib/kernel/standard_mibs"],
+            )
     parser.parse(["SNMP-COMMUNITY-MIB"])
     builder = OidBuilder(parser=parser, root=root)
     col = root.find("1.3.6.1.6.3.18.1.1.1.2")  # snmpCommunityName

@@ -9,29 +9,11 @@
 
 QFileDialog / QMessageBox 用 monkeypatch 替换,避免真实弹窗阻塞。
 """
-import pytest
 
 from hwtransmib.persistence.user_data import UserData
 from hwtransmib.services.import_service import ImportService
 from hwtransmib.ui.main_window import MainWindow
-
-
-@pytest.fixture
-def make_window(fixtures_mibs_dir, tmp_path):
-    """工厂:返回新窗口,UserData 指向临时目录,ImportService 含 fixture 路径。"""
-    def _make():
-        imp = ImportService(extra_sources=[str(fixtures_mibs_dir)])
-        return MainWindow(imp, UserData(base_dir=tmp_path))
-    return _make
-
-
-def _patch_dialog(monkeypatch, paths):
-    """替换 QFileDialog.getOpenFileNames 返回给定 paths。"""
-    from hwtransmib.ui import main_window as mw
-    monkeypatch.setattr(
-        mw.QFileDialog, "getOpenFileNames",
-        staticmethod(lambda *a, **k: (paths, "")),
-    )
+from tests.helpers import patch_dialog
 
 
 def _patch_message_box(monkeypatch):
@@ -57,7 +39,7 @@ def test_on_import_success_assembles_tree(make_window, qtbot, fixtures_mibs_dir,
     w = make_window()
     qtbot.addWidget(w)
     if_mib = str(fixtures_mibs_dir / "IF-MIB")
-    _patch_dialog(monkeypatch, [if_mib])
+    patch_dialog(monkeypatch, [if_mib])
 
     # 初始状态:空状态页 + 无模型
     assert w._tree_stack.currentIndex() == 0
@@ -87,7 +69,7 @@ def test_on_import_partial_failure_assembles(make_window, qtbot, fixtures_mibs_d
     w = make_window()
     qtbot.addWidget(w)
     calls = _patch_message_box(monkeypatch)
-    _patch_dialog(
+    patch_dialog(
         monkeypatch,
         [str(fixtures_mibs_dir / "IF-MIB"), "/nonexistent/FAKE-MIB.txt"],
     )
@@ -113,7 +95,7 @@ def test_on_import_all_fail_shows_warning_and_no_tree(make_window, qtbot, monkey
     w = make_window()
     qtbot.addWidget(w)
     calls = _patch_message_box(monkeypatch)
-    _patch_dialog(monkeypatch, ["/nonexistent/NO-SUCH-MIB.txt"])
+    patch_dialog(monkeypatch, ["/nonexistent/NO-SUCH-MIB.txt"])
 
     w._on_import()
     qtbot.waitUntil(lambda: bool(calls), timeout=20000)
@@ -129,7 +111,7 @@ def test_on_import_cancel_does_nothing(make_window, qtbot, monkeypatch):
     """用户取消文件选择(空 paths)→ 无操作,不报错。"""
     w = make_window()
     qtbot.addWidget(w)
-    _patch_dialog(monkeypatch, [])
+    patch_dialog(monkeypatch, [])
 
     before = w._status.text()
     w._on_import()
@@ -193,7 +175,7 @@ def _write_templates(path, entries):
 
 
 def _import_if_mib(w, fixtures_mibs_dir, monkeypatch, qtbot):
-    _patch_dialog(monkeypatch, [str(fixtures_mibs_dir / "IF-MIB")])
+    patch_dialog(monkeypatch, [str(fixtures_mibs_dir / "IF-MIB")])
     w._on_import()
     qtbot.waitUntil(lambda: not w._import_running, timeout=20000)
 

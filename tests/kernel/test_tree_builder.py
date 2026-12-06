@@ -26,16 +26,15 @@ def test_find_node_by_oid(root: MibNode):
     assert node.node_type == NodeType.COLUMN
 
 
-def test_if_table_is_table_type(root: MibNode):
-    node = root.find("1.3.6.1.2.1.2.2")
+@pytest.mark.parametrize(
+    ("oid", "expected"),
+    [("1.3.6.1.2.1.2.2", NodeType.TABLE), ("1.3.6.1.2.1.2.2.1", NodeType.ROW)],
+    ids=["table", "row"],
+)
+def test_node_type_inferred_for_table_and_row(root: MibNode, oid, expected):
+    node = root.find(oid)
     assert node is not None
-    assert node.node_type == NodeType.TABLE
-
-
-def test_if_entry_is_row_type(root: MibNode):
-    node = root.find("1.3.6.1.2.1.2.2.1")
-    assert node is not None
-    assert node.node_type == NodeType.ROW
+    assert node.node_type == expected
 
 
 def test_if_entry_has_index_specs(root: MibNode):

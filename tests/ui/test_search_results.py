@@ -1,22 +1,9 @@
 """搜索结果列表测试。"""
 import threading
 
-import pytest
-
 from hwtransmib.kernel.model import MibNode, NodeType
-from hwtransmib.persistence.user_data import UserData
-from hwtransmib.services.import_service import ImportService
 from hwtransmib.services.search_service import SearchService
-from hwtransmib.ui.main_window import MainWindow
 from hwtransmib.ui.mib_tree_model import MibTreeModel
-
-
-@pytest.fixture
-def make_window(fixtures_mibs_dir, tmp_path):
-    def _make():
-        imp = ImportService(extra_sources=[str(fixtures_mibs_dir)])
-        return MainWindow(imp, UserData(base_dir=tmp_path))
-    return _make
 
 
 def _build_tree() -> MibNode:

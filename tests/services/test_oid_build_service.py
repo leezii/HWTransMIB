@@ -34,17 +34,20 @@ def test_build_scalar(setup):
     assert ud.history()["items"][0]["oid"] == oid
 
 
-def test_validate_returns_errors(setup):
+def test_validate_delegates_to_kernel_builder(setup, monkeypatch):
+    """行为由 kernel 测试保证;服务层只需确认 validate 确实转发给 OidBuilder。"""
     svc, root, _ = setup
     node = root.find("1.3.6.1.2.1.2.2.1.2")
-    errors = svc.validate(node, {"ifIndex": "abc"})
-    assert errors
+    calls: list[tuple] = []
 
+    def spy(node_, values):
+        calls.append((node_, values))
+        return []
 
-def test_validate_ok(setup):
-    svc, root, _ = setup
-    node = root.find("1.3.6.1.2.1.2.2.1.2")
+    monkeypatch.setattr(svc.builder, "validate", spy)
+
     assert svc.validate(node, {"ifIndex": "5"}) == []
+    assert calls and calls[0][0] is node
 
 
 def test_build_and_record_stores_index_values(setup):

@@ -55,8 +55,9 @@ def ip_setup(fixtures_mibs_dir, tmp_path):
     from hwtransmib.services.oid_build_service import OidBuildService
     # IP-MIB 仅存在于 standard_mibs 目录,指向其实际位置加载。
     ip_mib = Path("src/hwtransmib/kernel/standard_mibs/IP-MIB")
-    imp = ImportService(extra_sources=[str(fixtures_mibs_dir),
-                                      "src/hwtransmib/kernel/standard_mibs"])
+    imp = ImportService(
+        extra_sources=[str(fixtures_mibs_dir), "src/hwtransmib/kernel/standard_mibs"],
+            )
     imp.import_files([str(ip_mib)])
     svc = OidBuildService(parser=imp.get_parser(), root=imp.get_root(),
                           user_data=UserData(base_dir=tmp_path))
@@ -116,8 +117,9 @@ def ip_setup_with_templates(fixtures_mibs_dir, tmp_path):
     """
     from pathlib import Path
     ip_mib = Path("src/hwtransmib/kernel/standard_mibs/IP-MIB")
-    imp = ImportService(extra_sources=[str(fixtures_mibs_dir),
-                                      "src/hwtransmib/kernel/standard_mibs"])
+    imp = ImportService(
+        extra_sources=[str(fixtures_mibs_dir), "src/hwtransmib/kernel/standard_mibs"],
+            )
     imp.import_files([str(ip_mib)])
     svc = OidBuildService(parser=imp.get_parser(), root=imp.get_root(),
                           user_data=UserData(base_dir=tmp_path))
@@ -153,8 +155,9 @@ def test_string_column_empty_when_no_template(qtbot, fixtures_mibs_dir, tmp_path
     """字符串类列未命中模板 → 留空(与现状一致)。"""
     from pathlib import Path
     ip_mib = Path("src/hwtransmib/kernel/standard_mibs/IP-MIB")
-    imp = ImportService(extra_sources=[str(fixtures_mibs_dir),
-                                      "src/hwtransmib/kernel/standard_mibs"])
+    imp = ImportService(
+        extra_sources=[str(fixtures_mibs_dir), "src/hwtransmib/kernel/standard_mibs"],
+            )
     imp.import_files([str(ip_mib)])
     svc = OidBuildService(parser=imp.get_parser(), root=imp.get_root(),
                           user_data=UserData(base_dir=tmp_path))

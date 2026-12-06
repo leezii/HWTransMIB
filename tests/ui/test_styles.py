@@ -1,4 +1,5 @@
 """styles.py 全局样式 + 主题变量替换测试。"""
+import pytest
 from PySide6.QtWidgets import QApplication
 
 from hwtransmib.ui import styles as styles_mod
@@ -28,33 +29,19 @@ def test_resolve_qss_no_at_residuals():
     assert "@" not in qss  # 所有 @变量都已替换
 
 
-def test_resolve_qss_uses_light_when_forced_light(monkeypatch):
-    """强制浅色时,QSS 含浅色背景值。"""
-    monkeypatch.setattr(styles_mod, "_is_dark", lambda: False)
-    qss = _resolve_qss()
-    assert "#f8f9fa" in qss  # 浅色 bg
+@pytest.mark.parametrize(
+    ("dark", "expected_bg"), [(False, "#f8f9fa"), (True, "#1e1e2e")], ids=["light", "dark"]
+)
+def test_resolve_qss_uses_theme_background(monkeypatch, dark, expected_bg):
+    """强制浅色/深色时,QSS 使用对应主题的背景值。"""
+    monkeypatch.setattr(styles_mod, "_is_dark", lambda: dark)
+    assert expected_bg in _resolve_qss()
 
 
-def test_resolve_qss_uses_dark_when_forced_dark(monkeypatch):
-    """强制深色时,QSS 含深色背景值。"""
-    monkeypatch.setattr(styles_mod, "_is_dark", lambda: True)
-    qss = _resolve_qss()
-    assert "#1e1e2e" in qss  # 深色 bg
-
-
-def test_read_theme_light():
-    """浅色主题文件可读,含全部 13 个变量。"""
-    theme = _read_theme(False)
-    assert theme is not None
-    expected_keys = {"bg", "surface", "zebra", "primary", "primary-hover",
-                     "primary-pressed", "text", "border", "gridline",
-                     "header-bg", "selected", "muted-fill", "error"}
-    assert expected_keys <= set(theme.keys())
-
-
-def test_read_theme_dark():
-    """深色主题文件可读,含全部 13 个变量。"""
-    theme = _read_theme(True)
+@pytest.mark.parametrize("dark", [False, True], ids=["light", "dark"])
+def test_read_theme_contains_all_variables(dark):
+    """浅色/深色主题文件都可读,且含全部 13 个变量。"""
+    theme = _read_theme(dark)
     assert theme is not None
     expected_keys = {"bg", "surface", "zebra", "primary", "primary-hover",
                      "primary-pressed", "text", "border", "gridline",

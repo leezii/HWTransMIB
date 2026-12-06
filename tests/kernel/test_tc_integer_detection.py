@@ -16,8 +16,8 @@ from hwtransmib.kernel.tree_builder import MibTreeBuilder
 def root(fixtures_mibs_dir):
     parser = MibParser(
         extra_sources=[str(fixtures_mibs_dir),
-                       "src/hwtransmib/kernel/standard_mibs"]
-    )
+                       "src/hwtransmib/kernel/standard_mibs"],
+            )
     parser.parse(["IP-MIB"])
     return MibTreeBuilder(parser).build()
 
@@ -26,8 +26,8 @@ def root(fixtures_mibs_dir):
 def builder(fixtures_mibs_dir, root):
     parser = MibParser(
         extra_sources=[str(fixtures_mibs_dir),
-                       "src/hwtransmib/kernel/standard_mibs"]
-    )
+                       "src/hwtransmib/kernel/standard_mibs"],
+            )
     parser.parse(["IP-MIB"])
     return OidBuilder(parser=parser, root=root)
 
@@ -43,21 +43,14 @@ def test_tc_integer_flag_detected(root):
     assert entry.index_specs[1].is_integer is True
 
 
-def test_tc_integer_accepts_enum_name(builder, root):
-    """TC 整数索引输入枚举名(如 'ipv4')现在应通过校验(放开枚举名)。"""
+@pytest.mark.parametrize(
+    "version_value", ["ipv4", "1"], ids=["enum-name", "numeric"]
+)
+def test_tc_integer_accepts_enum_name_or_number(builder, root, version_value):
+    """TC 整数索引既接受枚举名(如 'ipv4')也接受数字。"""
     col = root.find("1.3.6.1.2.1.4.31.3.1.3")  # ipIfStatsInReceives
     errors = builder.validate(col, {
-        "ipIfStatsIPVersion": "ipv4",   # 枚举名
-        "ipIfStatsIfIndex": "5",
-    })
-    assert errors == []
-
-
-def test_tc_integer_accepts_numeric(builder, root):
-    """TC 整数索引输入数字应通过校验。"""
-    col = root.find("1.3.6.1.2.1.4.31.3.1.3")  # ipIfStatsInReceives
-    errors = builder.validate(col, {
-        "ipIfStatsIPVersion": "1",   # ipv4
+        "ipIfStatsIPVersion": version_value,
         "ipIfStatsIfIndex": "5",
     })
     assert errors == []

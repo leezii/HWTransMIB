@@ -7,15 +7,6 @@ from hwtransmib.services.import_service import ImportService
 from hwtransmib.ui.main_window import MainWindow
 
 
-@pytest.fixture
-def make_window(fixtures_mibs_dir, tmp_path):
-    """工厂:每次返回新窗口 + UserData。"""
-    def _make():
-        imp = ImportService(extra_sources=[str(fixtures_mibs_dir)])
-        return MainWindow(imp, UserData(base_dir=tmp_path))
-    return _make
-
-
 def _build_tree() -> MibNode:
     """构造含 3 层节点的测试树。"""
     root = MibNode("1", "iso", NodeType.SUBTREE)
@@ -418,13 +409,11 @@ def test_main_split_restores_when_saved_has_zero(make_window, qtbot):
     import tempfile
 
     from hwtransmib.persistence.user_data import UserData
-    from hwtransmib.ui.main_window import MainWindow
     base = pathlib.Path(tempfile.mkdtemp())
     ud = UserData(base_dir=base)
     cfg = ud.config()
     cfg["split_sizes"] = [822, 0]
     ud.set_config(cfg)
-    from hwtransmib.services.import_service import ImportService
     w = MainWindow(ImportService(), ud)
     qtbot.addWidget(w)
     w.show()
@@ -456,28 +445,30 @@ def test_close_does_not_save_zero_main_split_when_detail_hidden(make_window, qtb
         assert all(s > 0 for s in saved), f"split_sizes 含 0 会导致详情锁死: {saved}"
 
 
-def test_fav_column_widths_persisted_on_close(make_window, qtbot):
-    """关闭时收藏表列宽写入 config。"""
+@pytest.mark.parametrize(
+    ("config_key", "apply_method", "expected_len"),
+    [
+        ("fav_column_widths", "_apply_fav_column_widths", 2),
+        ("hist_column_widths", "_apply_hist_column_widths", 4),
+    ],
+    ids=["favorites", "history"],
+)
+def test_fav_and_hist_column_widths_persisted_on_close(
+    make_window, qtbot, config_key, apply_method, expected_len
+):
+    """关闭时收藏/历史表列宽写入 config。"""
     from PySide6.QtGui import QCloseEvent
+
     w = make_window()
     qtbot.addWidget(w)
     w.show()
-    w._apply_fav_column_widths()
+    getattr(w, apply_method)()
     w.closeEvent(QCloseEvent())
-    saved = UserData(base_dir=w._ud._base).config()["fav_column_widths"]
-    assert saved is not None and len(saved) == 2 and all(x > 0 for x in saved)
 
-
-def test_hist_column_widths_persisted_on_close(make_window, qtbot):
-    """关闭时历史表列宽写入 config。"""
-    from PySide6.QtGui import QCloseEvent
-    w = make_window()
-    qtbot.addWidget(w)
-    w.show()
-    w._apply_hist_column_widths()
-    w.closeEvent(QCloseEvent())
-    saved = UserData(base_dir=w._ud._base).config()["hist_column_widths"]
-    assert saved is not None and len(saved) == 4 and all(x > 0 for x in saved)
+    saved = UserData(base_dir=w._ud._base).config()[config_key]
+    assert saved is not None
+    assert len(saved) == expected_len
+    assert all(x > 0 for x in saved)
 
 
 def test_search_result_shows_dimension_label(make_window, qtbot, fixtures_mibs_dir):

@@ -6,31 +6,17 @@
 - 导入抛异常时弹错误框而非崩溃、树保持空状态
 - 启动自动重载抛异常时不阻断启动
 """
-import pytest
 from PySide6.QtWidgets import QAbstractItemView
 
 from hwtransmib.persistence.user_data import UserData
 from hwtransmib.services.import_service import ImportService
 from hwtransmib.ui import main_window as mw
 from hwtransmib.ui.main_window import MainWindow
+from tests.helpers import patch_dialog
 
 IF_DESCR_OID = "1.3.6.1.2.1.2.2.1.2"
 
 
-@pytest.fixture
-def make_window(fixtures_mibs_dir, tmp_path):
-    """工厂:每次返回新窗口(UserData 指向临时目录)。"""
-    def _make():
-        imp = ImportService(extra_sources=[str(fixtures_mibs_dir)])
-        return MainWindow(imp, UserData(base_dir=tmp_path))
-    return _make
-
-
-def _patch_dialog(monkeypatch, paths):
-    monkeypatch.setattr(
-        mw.QFileDialog, "getOpenFileNames",
-        staticmethod(lambda *a, **k: (paths, "")),
-    )
 
 
 def _patch_critical(monkeypatch):
@@ -58,7 +44,7 @@ def test_current_index_change_updates_property_panel(
     """键盘/程序化切换当前节点 → 属性面板同步更新(不只响应鼠标点击)。"""
     w = make_window()
     qtbot.addWidget(w)
-    _patch_dialog(monkeypatch, [str(fixtures_mibs_dir / "IF-MIB")])
+    patch_dialog(monkeypatch, [str(fixtures_mibs_dir / "IF-MIB")])
     w._on_import()
     qtbot.waitUntil(lambda: w._model is not None, timeout=20000)
 
@@ -76,7 +62,7 @@ def test_import_exception_shows_error_and_keeps_empty_state(
     """import_files 抛异常 → 弹错误框,不向上抛,树保持空状态。"""
     w = make_window()
     qtbot.addWidget(w)
-    _patch_dialog(monkeypatch, ["/fake/broken-mib.txt"])
+    patch_dialog(monkeypatch, ["/fake/broken-mib.txt"])
     calls = _patch_critical(monkeypatch)
 
     def _raise(_paths, **kwargs):
@@ -155,7 +141,7 @@ def test_jump_to_oid_selects_node_after_import(
     """收藏/历史跳转:按 OID 定位并选中树节点、刷新属性面板。"""
     w = make_window()
     qtbot.addWidget(w)
-    _patch_dialog(monkeypatch, [str(fixtures_mibs_dir / "IF-MIB")])
+    patch_dialog(monkeypatch, [str(fixtures_mibs_dir / "IF-MIB")])
     w._on_import()
     qtbot.waitUntil(lambda: w._model is not None, timeout=20000)
 
@@ -185,7 +171,7 @@ def test_open_builder_invokes_dialog(
 
     w = make_window()
     qtbot.addWidget(w)
-    _patch_dialog(monkeypatch, [str(fixtures_mibs_dir / "IF-MIB")])
+    patch_dialog(monkeypatch, [str(fixtures_mibs_dir / "IF-MIB")])
     w._on_import()
     qtbot.waitUntil(lambda: w._model is not None, timeout=20000)
 

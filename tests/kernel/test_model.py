@@ -1,4 +1,6 @@
 """MibNode / NodeType / IndexSpec 领域模型测试。"""
+import pytest
+
 from hwtransmib.kernel.model import IndexSpec, MibNode, NodeType
 
 
@@ -9,14 +11,16 @@ def test_node_type_values():
     assert NodeType.ROW.value == "row"
 
 
-def test_is_constructible_scalar():
-    node = MibNode(oid="1.3.6.1.2.1.1.1", name="sysDescr", node_type=NodeType.SCALAR)
-    assert node.is_constructible is True
-
-
-def test_is_constructible_column():
-    node = MibNode(oid="1.3.6.1.2.1.2.2.1.2", name="ifDescr", node_type=NodeType.COLUMN)
-    assert node.is_constructible is True
+@pytest.mark.parametrize(
+    ("node_type", "oid", "name"),
+    [
+        (NodeType.SCALAR, "1.3.6.1.2.1.1.1", "sysDescr"),
+        (NodeType.COLUMN, "1.3.6.1.2.1.2.2.1.2", "ifDescr"),
+    ],
+    ids=["scalar", "column"],
+)
+def test_is_constructible_for_scalar_and_column(node_type, oid, name):
+    assert MibNode(oid=oid, name=name, node_type=node_type).is_constructible is True
 
 
 def test_not_constructible_table():

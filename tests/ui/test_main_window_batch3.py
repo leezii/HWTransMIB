@@ -12,32 +12,13 @@ from PySide6.QtWidgets import QTableWidget, QTableWidgetItem
 
 from hwtransmib.kernel.model import MibNode, NodeType
 from hwtransmib.kernel.search_index import SEARCH_LIMIT, SearchResult
-from hwtransmib.persistence.user_data import UserData
-from hwtransmib.services.import_service import ImportService
 from hwtransmib.ui import detail_panels as dp
 from hwtransmib.ui import main_window as mw
-from hwtransmib.ui.main_window import MainWindow
+from tests.helpers import patch_dialog
 
 IF_DESCR_OID = "1.3.6.1.2.1.2.2.1.2"
 
 
-@pytest.fixture
-def make_window(fixtures_mibs_dir, tmp_path):
-    def _make():
-        imp = ImportService(extra_sources=[str(fixtures_mibs_dir)])
-        return MainWindow(imp, UserData(base_dir=tmp_path))
-    return _make
-
-
-def _patch_dialog(monkeypatch, paths, record_dirs=None):
-    def _dialog(parent, caption, directory, file_filter):
-        if record_dirs is not None:
-            record_dirs.append(directory)
-        return paths, ""
-
-    monkeypatch.setattr(
-        mw.QFileDialog, "getOpenFileNames", staticmethod(_dialog)
-    )
 
 
 class _FakeMenu:
@@ -116,7 +97,7 @@ def test_tree_context_menu_released(
 ):
     w = make_window()
     qtbot.addWidget(w)
-    _patch_dialog(monkeypatch, [str(fixtures_mibs_dir / "IF-MIB")])
+    patch_dialog(monkeypatch, [str(fixtures_mibs_dir / "IF-MIB")])
     w._on_import()
     qtbot.waitUntil(lambda: w._model is not None, timeout=20000)
 
@@ -148,7 +129,7 @@ def test_builder_dialog_released(
 
     w = make_window()
     qtbot.addWidget(w)
-    _patch_dialog(monkeypatch, [str(fixtures_mibs_dir / "IF-MIB")])
+    patch_dialog(monkeypatch, [str(fixtures_mibs_dir / "IF-MIB")])
     w._on_import()
     qtbot.waitUntil(lambda: w._model is not None, timeout=20000)
     node = w._model.node_from_index(w._model.index_from_oid(IF_DESCR_OID))
@@ -195,7 +176,7 @@ def test_import_dialog_reuses_last_dir(
     make_window, qtbot, fixtures_mibs_dir, monkeypatch
 ):
     dirs: list[str] = []
-    _patch_dialog(
+    patch_dialog(
         monkeypatch, [str(fixtures_mibs_dir / "IF-MIB")], record_dirs=dirs
     )
     w = make_window()
