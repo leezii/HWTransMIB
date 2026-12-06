@@ -60,6 +60,7 @@ from hwtransmib.ui.mib_tree_model import MibTreeModel
 from hwtransmib.ui.oid_builder_dialog import OidBuilderDialog
 from hwtransmib.ui.persistent_tree_view import PersistentTreeView
 from hwtransmib.ui.property_panel import PropertyPanel
+from hwtransmib.ui.resources import resource_dir
 from hwtransmib.ui.search_box import SearchBox
 
 logger = logging.getLogger(__name__)
@@ -74,11 +75,18 @@ _LEGEND_ITEMS = [
 ]
 
 
+def _default_bundled_templates_path() -> Path | None:
+    """返回随包分发的公共模板文件(kernel/data/templates.json)。"""
+    data_dir = resource_dir("hwtransmib/kernel/data")
+    return Path(data_dir) / "templates.json" if data_dir else None
+
+
 class MainWindow(QMainWindow):
     """主窗口。"""
 
     def __init__(self, import_service: ImportService,
-                 user_data: UserData) -> None:
+                 user_data: UserData,
+                 bundled_templates_path: Path | None = None) -> None:
         super().__init__()
         self.setWindowTitle("🌲 HWTransMIB")
         self.resize(1000, 700)
@@ -94,6 +102,12 @@ class MainWindow(QMainWindow):
             logger.debug("窗口图标加载失败", exc_info=True)
         self._import = import_service
         self._ud = user_data
+        # 公共模板(随包分发)默认自动解析;测试/外部可显式注入路径
+        self._bundled_templates_path = (
+            bundled_templates_path
+            if bundled_templates_path is not None
+            else _default_bundled_templates_path()
+        )
         self._oid_svc: OidBuildService | None = None
         self._templates: StringTemplateStore | None = None
         self._search_svc: SearchService | None = None
@@ -404,9 +418,11 @@ class MainWindow(QMainWindow):
         self._oid_svc = OidBuildService(
             parser=self._import.get_parser(), root=root, user_data=self._ud
         )
-        self._templates = StringTemplateStore(
-            self._ud.base_dir / "templates.json"
-        )
+        # 公共模板先加载,用户模板后加载(同 OID 用户覆盖内置)
+        sources = [self._ud.base_dir / "templates.json"]
+        if self._bundled_templates_path is not None:
+            sources.insert(0, self._bundled_templates_path)
+        self._templates = StringTemplateStore(*sources)
         self._templates.reload()
         self._search_svc = SearchService(root=root)
 

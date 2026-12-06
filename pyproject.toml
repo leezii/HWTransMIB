@@ -1,6 +1,6 @@
 [project]
 name = "hwtransmib"
-version = "0.8.3"
+version = "0.8.4"
 description = "SNMP MIB 浏览与 OID 构造工具"
 readme = "README.md"
 authors = [
@@ -31,8 +31,8 @@ build-backend = "uv_build"
 [tool.uv.build-backend]
 module-name = "hwtransmib"
 module-root = "src"
-# 内置标准 MIB + 应用图标(非 .py 数据文件)随包分发
-force-include = { "src/hwtransmib/kernel/standard_mibs" = "hwtransmib/kernel/standard_mibs", "src/hwtransmib/ui/resources" = "hwtransmib/ui/resources" }
+# 内置标准 MIB + 公共模板数据 + 应用图标(非 .py 数据文件)随包分发
+force-include = { "src/hwtransmib/kernel/standard_mibs" = "hwtransmib/kernel/standard_mibs", "src/hwtransmib/kernel/data" = "hwtransmib/kernel/data", "src/hwtransmib/ui/resources" = "hwtransmib/ui/resources" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

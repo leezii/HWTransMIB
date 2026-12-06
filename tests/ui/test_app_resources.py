@@ -1,7 +1,9 @@
 """应用资源加载测试(兼容 PyInstaller)。"""
+import json
 from pathlib import Path
 
 from hwtransmib.ui.app import _app_icon_path, _standard_mibs_dir
+from hwtransmib.ui.resources import resource_dir
 
 
 def test_standard_mibs_dir_found():
@@ -24,3 +26,32 @@ def test_app_icon_path_found():
     path = _app_icon_path()
     assert path is not None
     assert "app-icon.png" in path
+
+
+def _bundled_templates_file() -> Path:
+    """定位随包分发的内置模板文件。"""
+    data_dir = resource_dir("hwtransmib/kernel/data")
+    assert data_dir is not None, "找不到 kernel/data 资源目录"
+    return Path(data_dir) / "templates.json"
+
+
+def test_bundled_templates_file_found():
+    """内置 templates.json 随包分发且是合法 JSON 对象。"""
+    path = _bundled_templates_file()
+    assert path.is_file()
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert isinstance(data, dict)
+    assert isinstance(data.get("templates"), list)
+
+
+def test_bundled_templates_entries_well_formed():
+    """内置模板每条都含非空字符串 oid/template(空数组时自然通过)。
+
+    防止以后增补公共模板时写入缺字段或类型错误的条目。
+    """
+    data = json.loads(_bundled_templates_file().read_text(encoding="utf-8"))
+    for entry in data["templates"]:
+        assert isinstance(entry, dict)
+        assert isinstance(entry.get("oid"), str) and entry["oid"]
+        assert isinstance(entry.get("template"), str) and entry["template"]
+

@@ -16,6 +16,8 @@ a = Analysis(
     binaries=[],
     datas=[
         ("src/hwtransmib/kernel/standard_mibs", "hwtransmib/kernel/standard_mibs"),
+        # 公共 OID 模板数据(索引列预填),运行时经 resource_dir 定位。
+        ("src/hwtransmib/kernel/data", "hwtransmib/kernel/data"),
         ("src/hwtransmib/ui/resources", "hwtransmib/ui/resources"),
         # pysmi 的 Jinja2 模板(.j2):运行时编译纯文本 MIB 时需要。
         # PySnmpCodeGen 用 FileSystemLoader 按 __file__/templates 查找模板,

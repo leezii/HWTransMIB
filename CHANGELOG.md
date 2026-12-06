@@ -2,6 +2,18 @@
 
 本项目所有显著变更记录在此。版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [v0.8.4] - 2026-12-06
+
+### 变更
+
+- **公共模板数据内建**:`templates.json` 由纯用户文件改为随包分发的公共数据(`src/hwtransmib/kernel/data/templates.json`),安装后开箱即用;仍保留 `~/.hwtransmib/templates.json`,按“内置 → 用户”顺序加载,同 OID 用户条目覆盖内置,其余条目合并
+- **多来源容错**:`StringTemplateStore` 支持多文件来源,单个文件缺失/JSON 非法/非 UTF-8 只跳过该来源,不影响其他来源已加载的模板
+- **打包同步**:`pyproject.toml` 的 `force-include` 与 `hwtransmib.spec` 的 `datas` 均加入 `kernel/data`,wheel 与单文件产物都携带内置模板
+
+### 测试
+
+- 新增 11 个用例:多来源合并/后来源覆盖/坏来源容错(3)、内置数据文件存在性与字段完整性(2)、默认内置路径解析 + 导入后内置生效 + 用户覆盖内置 + 用户文件缺失回退内置(4)、打包配置静态断言(2)
+
 ## [v0.8.3] - 2026-07-03
 
 ### Python 版本矩阵

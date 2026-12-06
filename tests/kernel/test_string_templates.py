@@ -128,6 +128,40 @@ def test_comment_field_ignored(tmp_path):
     assert store.lookup("1.1") == "tpl"
 
 
+def test_multiple_sources_merge(tmp_path):
+    """多个来源:各自独有的 OID 都能查到(内置 + 用户合并)。"""
+    builtin = tmp_path / "builtin.json"
+    user = tmp_path / "user.json"
+    _write(builtin, {"templates": [{"oid": "1.1", "template": "builtin"}]})
+    _write(user, {"templates": [{"oid": "2.2", "template": "user"}]})
+    store = StringTemplateStore(builtin, user)
+    store.reload()
+    assert store.lookup("1.1") == "builtin"
+    assert store.lookup("2.2") == "user"
+
+
+def test_later_source_overrides_earlier(tmp_path):
+    """重复 OID:后加载的来源覆盖先加载的(用户覆盖内置)。"""
+    builtin = tmp_path / "builtin.json"
+    user = tmp_path / "user.json"
+    _write(builtin, {"templates": [{"oid": "1.1", "template": "builtin"}]})
+    _write(user, {"templates": [{"oid": "1.1", "template": "user"}]})
+    store = StringTemplateStore(builtin, user)
+    store.reload()
+    assert store.lookup("1.1") == "user"
+
+
+def test_missing_source_keeps_other_sources(tmp_path):
+    """某个来源缺失/损坏时只跳过该来源,不清空其他来源已加载的条目。"""
+    builtin = tmp_path / "builtin.json"
+    corrupt = tmp_path / "corrupt.json"
+    _write(builtin, {"templates": [{"oid": "1.1", "template": "builtin"}]})
+    corrupt.write_text("{not valid json", encoding="utf-8")
+    store = StringTemplateStore(tmp_path / "missing.json", builtin, corrupt)
+    store.reload()
+    assert store.lookup("1.1") == "builtin"
+
+
 def test_shape_malformed_json_does_not_crash(tmp_path):
     """合法 JSON 但形状错误(顶层非对象 / 数组元素非对象)→ 不崩溃,返回空表。
 

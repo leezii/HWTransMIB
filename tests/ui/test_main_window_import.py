@@ -169,3 +169,100 @@ def test_auto_reload_no_records_stays_empty(make_window, qtbot):
     qtbot.addWidget(w)
     assert w._model is None
     assert w._tree_stack.currentIndex() == 0
+
+
+# ---- 内置模板 + 用户模板合并 ----
+
+IF_DESCR_OID = "1.3.6.1.2.1.2.2.1.2"
+
+
+def _write_templates(path, entries):
+    import json
+
+    path.write_text(
+        json.dumps({"templates": entries}, ensure_ascii=False), encoding="utf-8"
+    )
+
+
+def _import_if_mib(w, fixtures_mibs_dir, monkeypatch):
+    _patch_dialog(monkeypatch, [str(fixtures_mibs_dir / "IF-MIB")])
+    w._on_import()
+
+
+def test_default_bundled_templates_path_resolved(make_window, qtbot):
+    """未显式传入时,默认解析到随包分发的内置模板文件。"""
+    w = make_window()
+    qtbot.addWidget(w)
+    assert w._bundled_templates_path is not None
+    assert w._bundled_templates_path.is_file()
+
+
+def test_builtin_templates_loaded_after_import(
+    fixtures_mibs_dir, tmp_path, qtbot, monkeypatch
+):
+    """导入后内置模板可用(不依赖用户目录是否有文件)。"""
+    builtin = tmp_path / "builtin.json"
+    _write_templates(builtin, [{"oid": IF_DESCR_OID, "template": "builtin-value"}])
+    imp = ImportService(extra_sources=[str(fixtures_mibs_dir)])
+    w = MainWindow(
+        imp,
+        UserData(base_dir=tmp_path / "user"),
+        bundled_templates_path=builtin,
+    )
+    qtbot.addWidget(w)
+
+    _import_if_mib(w, fixtures_mibs_dir, monkeypatch)
+
+    assert w._templates is not None
+    assert w._templates.lookup(IF_DESCR_OID) == "builtin-value"
+
+
+def test_user_templates_override_builtin(
+    fixtures_mibs_dir, tmp_path, qtbot, monkeypatch
+):
+    """用户文件同 OID 覆盖内置值,未冲突条目仍合并。"""
+    builtin = tmp_path / "builtin.json"
+    _write_templates(
+        builtin,
+        [
+            {"oid": IF_DESCR_OID, "template": "builtin-value"},
+            {"oid": "9.9.9", "template": "builtin-only"},
+        ],
+    )
+    user_dir = tmp_path / "user"
+    user_dir.mkdir()
+    _write_templates(
+        user_dir / "templates.json",
+        [{"oid": IF_DESCR_OID, "template": "user-value"}],
+    )
+    imp = ImportService(extra_sources=[str(fixtures_mibs_dir)])
+    w = MainWindow(
+        imp, UserData(base_dir=user_dir), bundled_templates_path=builtin
+    )
+    qtbot.addWidget(w)
+
+    _import_if_mib(w, fixtures_mibs_dir, monkeypatch)
+
+    assert w._templates is not None
+    assert w._templates.lookup(IF_DESCR_OID) == "user-value"
+    assert w._templates.lookup("9.9.9") == "builtin-only"
+
+
+def test_missing_user_templates_falls_back_to_builtin(
+    fixtures_mibs_dir, tmp_path, qtbot, monkeypatch
+):
+    """用户目录无 templates.json → 仍命中内置值(核心回归点)。"""
+    builtin = tmp_path / "builtin.json"
+    _write_templates(builtin, [{"oid": IF_DESCR_OID, "template": "builtin-value"}])
+    imp = ImportService(extra_sources=[str(fixtures_mibs_dir)])
+    w = MainWindow(
+        imp,
+        UserData(base_dir=tmp_path / "user"),
+        bundled_templates_path=builtin,
+    )
+    qtbot.addWidget(w)
+
+    _import_if_mib(w, fixtures_mibs_dir, monkeypatch)
+
+    assert w._templates is not None
+    assert w._templates.lookup(IF_DESCR_OID) == "builtin-value"

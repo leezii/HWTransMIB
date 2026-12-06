@@ -11,7 +11,7 @@
 - **节点属性面板** —— 键值对展示(SYNTAX/ACCESS/STATUS/DESCRIPTION 等),DESCRIPTION 独立可滚动文本区(等宽字体);TABLE/ROW 节点显示索引构成(列名/OID/类型/IMPLIED)
 - **模糊搜索** —— 实时匹配节点名称/OID/描述,结果列表显示命中维度标签(`[名称]`/`[OID]`/`[描述]`),点击跳转
 - **OID 构造** —— 标量(`.0`)、表列索引、多列复合索引、IMPLIED 字符串、TC 包装整数类型(防崩溃);带枚举的索引列下拉补全(如 InetVersion 的 ipv4/ipv6)
-- **OctetString 模板预填** —— 字符串类索引列按列 OID 精确匹配,从 `~/.hwtransmib/templates.json` 预填模板,稍作修改即可
+- **OctetString 模板预填** —— 字符串类索引列按列 OID 精确匹配:先查随包分发的公共模板(`kernel/data/templates.json`),再用 `~/.hwtransmib/templates.json` 覆盖/补充;命中即预填,稍作修改即可
 - **收藏与历史** —— 收藏节点、OID 构造历史(带时间戳);收藏/历史表支持双击跳转/复制、右键菜单(复制 OID / 取消收藏 / 跳转节点 / 删除),重启后保留
 
 ### 界面与交互
