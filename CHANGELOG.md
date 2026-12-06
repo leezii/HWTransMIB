@@ -2,6 +2,14 @@
 
 本项目所有显著变更记录在此。版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [v0.8.6] - 2026-12-06
+
+### 构建与分发
+
+- **产物裁剪 102MB → 76MB**:PyInstaller 会把 `PySide6/Qt/lib` 下的 Qt 框架整批打进 `.app`,其中 QtQml/QtQuick/QtPdf/QtVirtualKeyboard/QtOpenGL 等应用从未导入的框架约 18MB,多语言翻译另有 6.6MB。新增 `tools/qt_trim.py` 作为裁剪策略(纯函数),spec 通过 `excludes` 与 `prune_binaries`/`prune_datas` 接线:产物只保留 QtCore/QtGui/QtWidgets/QtNetwork/QtDBus/QtSvg,翻译只保留中英,并移除虚拟键盘/PDF 图像插件
+- **新增打包测试**:`tests/test_qt_trim.py` 覆盖裁剪策略,`tests/test_packaging.py` 守护 spec 接线与产物内容,`tests/test_bundle_smoke.py` 用 offscreen 平台实际启动构建产物并检查启动日志
+- `mypy` 与 CI 的 `ruff` 检查范围纳入 `tools/`
+
 ## [v0.8.5] - 2026-12-06
 
 ### 修复
