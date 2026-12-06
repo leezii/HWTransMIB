@@ -68,3 +68,38 @@ def test_node_has_attributes(root: MibNode):
 
 def test_find_nonexistent_returns_none(root: MibNode):
     assert root.find("9.9.9.9") is None
+
+
+def test_root_has_no_duplicate_iso_child(root: MibNode):
+    """iso(1) 本身不得作为根的子节点再次插入(v0.8.x 的重复层缺陷)。"""
+    assert [child.oid for child in root.children] != ["1"]
+    assert all(child.oid != root.oid for child in root.children)
+
+
+def test_tree_contains_each_oid_once(root: MibNode):
+    """遍历整个树:OID 不得重复(重复层会让 UI 出现两个 iso)。"""
+    seen: set[str] = set()
+    stack = [root]
+    while stack:
+        node = stack.pop()
+        assert node.oid not in seen, f"OID 重复插入: {node.oid}"
+        seen.add(node.oid)
+        stack.extend(node.children)
+
+
+def test_node_count_matches_actual_nodes(fixtures_mibs_dir):
+    """builder.node_count 必须等于树中实际节点数,不能把重复层也算进去。"""
+    parser = MibParser(extra_sources=[str(fixtures_mibs_dir)])
+    parser.parse(["IF-MIB"])
+    builder = MibTreeBuilder(parser)
+    root = builder.build()
+
+    seen: set[str] = set()
+    stack = [root]
+    while stack:
+        node = stack.pop()
+        seen.add(node.oid)
+        stack.extend(node.children)
+
+    assert builder.node_count == len(seen)
+

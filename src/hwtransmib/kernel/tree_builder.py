@@ -32,8 +32,6 @@ class MibTreeBuilder:
         root = MibNode(oid="1", name="iso", node_type=NodeType.SUBTREE)
         view = self._parser.view
         node_cache: dict[str, MibNode] = {"1": root}
-        # 计数含根节点,与原 ImportService._count 语义一致
-        count = 1
 
         # 从 iso(1) 开始遍历所有节点
         oid, label, _ = view.get_first_node_name()
@@ -45,17 +43,18 @@ class MibTreeBuilder:
                 break
             if not self._add_node(oid, label, root, node_cache):
                 break
-            count += 1
-        self.node_count = count
+        # 计数含根节点,与原 ImportService._count 语义一致;
+        # cache 以 OID 为键,天然排除被跳过的 itu-t(0.x) 与重复 iso(1)。
+        self.node_count = len(node_cache)
         return root
 
     def _add_node(self, oid: tuple[int, ...], label: tuple[str, ...],
                   root: MibNode, cache: dict[str, MibNode]) -> bool:
         """添加一个节点到树。返回 False 表示遍历应停止。"""
         oid_str = ".".join(map(str, oid))
-        # 只处理 iso(1) 子树下的节点
-        if not oid_str.startswith("1.") and oid_str != "1":
-            return True  # 跳过 itu-t(0.x) 等,继续遍历
+        # 只处理 iso(1) 子树下的节点;iso(1) 自身已经是根,不能再插一层。
+        if oid_str == "1" or not oid_str.startswith("1."):
+            return True  # 跳过 itu-t(0.x) 与根 iso(1),继续遍历
 
         name = label[-1] if label else oid_str
         module, sym, syntax, access, status, desc, units, index_specs = (
