@@ -11,7 +11,41 @@ permissions:
   contents: write
 
 jobs:
+  # 发布前先跑测试:避免测试失败仍打出 release 包
+  test:
+    runs-on: ubuntu-latest
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v8.2.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - name: Install Linux Qt dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-x11-0 libegl1 libgl1 libdbus-1-3 \
+            xvfb
+
+      - name: Install dependencies
+        run: uv sync --extra dev
+
+      - name: Run tests
+        run: |
+          xvfb-run -a uv run pytest \
+            --cov=hwtransmib --cov-report=term --cov-fail-under=85
+
   build:
+    needs: test
     strategy:
       fail-fast: false
       matrix:

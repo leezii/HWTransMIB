@@ -5,7 +5,14 @@
 """
 from __future__ import annotations
 
-from PySide6.QtCore import QAbstractItemModel, QModelIndex, Qt
+from typing import cast
+
+from PySide6.QtCore import (
+    QAbstractItemModel,
+    QModelIndex,
+    QPersistentModelIndex,
+    Qt,
+)
 
 from hwtransmib.kernel.model import MibNode, NodeType
 from hwtransmib.ui.icons import icon
@@ -40,10 +47,10 @@ class MibTreeModel(QAbstractItemModel):
         child = parent_node.children[row]
         return self.createIndex(row, column, child)
 
-    def parent(self, index):
+    def parent(self, index: QModelIndex | QPersistentModelIndex = QModelIndex()) -> QModelIndex:  # type: ignore[override]
         if not index.isValid():
             return QModelIndex()
-        node = self._node_from_index(index)
+        node = self._node_from_index(cast(QModelIndex, index))
         parent = node.parent
         if parent is None or parent is self._invisible:
             return QModelIndex()

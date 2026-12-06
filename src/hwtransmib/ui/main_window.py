@@ -242,6 +242,12 @@ class MainWindow(QMainWindow):
 
     def _build_detail(self) -> QWidget:
         """构建详情区:左属性面板 + 右收藏/历史 Tab,中间可拖动分隔。"""
+        self._panel_cbs = PanelCallbacks(
+            copy_text=self._copy_text,
+            select_node=self._select_node,
+            jump_to_oid=self._jump_to_oid,
+            refresh=self._refresh_all_panels,
+        )
         box = QGroupBox("详情")
         box_layout = QHBoxLayout(box)
         box_layout.setContentsMargins(4, 4, 4, 4)
@@ -290,12 +296,6 @@ class MainWindow(QMainWindow):
         self._detail_splitter.addWidget(self._property)
         self._detail_splitter.addWidget(self._tabs)
         box_layout.addWidget(self._detail_splitter)
-        self._panel_cbs = PanelCallbacks(
-            copy_text=self._copy_text,
-            select_node=self._select_node,
-            jump_to_oid=self._jump_to_oid,
-            refresh=self._refresh_all_panels,
-        )
         return box
 
     def _build_empty_state(self) -> QWidget:
@@ -621,7 +621,7 @@ class MainWindow(QMainWindow):
         cfg["detail_visible"] = self._detail_btn.isChecked()
         # saveGeometry 返回 QByteArray,转 base64 字符串以便 JSON 序列化
         cfg["window_geometry"] = base64.b64encode(
-            bytes(self.saveGeometry())
+            bytes(self.saveGeometry().data())
         ).decode("ascii")
         # 主 splitter 尺寸:详情隐藏时 sizes 含 0,保存会导致下次启动详情锁死,
         # 故隐藏时跳过(保留上次显示时的有效尺寸)

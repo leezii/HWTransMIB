@@ -55,6 +55,8 @@ uv run hwtransmib          # 启动应用
 ```bash
 uv run pytest              # 全量测试
 uv run pytest tests/kernel --cov=hwtransmib.kernel --cov-report=term   # 内核覆盖率(≥90%)
+uv run ruff check src tests  # 代码规范
+uv run mypy                  # 类型检查(仅 src)
 ```
 
 性能基准(大 MIB 搜索耗时):

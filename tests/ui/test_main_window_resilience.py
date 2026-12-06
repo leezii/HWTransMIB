@@ -112,3 +112,78 @@ def test_auto_reload_exception_does_not_crash(
 
     assert w._model is None
     assert "失败" in w._status.text()
+
+
+# ---- 收藏/复制/跳转/构造 等交互路径 ----
+
+
+def test_toggle_favorite_adds_then_removes(make_window, qtbot):
+    """收藏切换:首次添加,再次取消,状态栏同步。"""
+    from hwtransmib.kernel.model import MibNode, NodeType
+
+    w = make_window()
+    qtbot.addWidget(w)
+    node = MibNode("1.3.6.1", "internet", NodeType.SUBTREE)
+
+    w._toggle_favorite(node)
+    assert w._fav_view.rowCount() == 1
+    assert "已收藏" in w._status.text()
+
+    w._toggle_favorite(node)
+    assert w._fav_view.rowCount() == 0
+    assert "已取消收藏" in w._status.text()
+
+
+def test_copy_text_sets_clipboard_and_status(make_window, qtbot):
+    """复制文本:写入剪贴板并提示状态。"""
+    from PySide6.QtWidgets import QApplication
+
+    w = make_window()
+    qtbot.addWidget(w)
+
+    w._copy_text("1.3.6.1.2.1")
+
+    assert QApplication.clipboard().text() == "1.3.6.1.2.1"
+    assert "已复制" in w._status.text()
+
+
+def test_jump_to_oid_selects_node_after_import(
+    make_window, qtbot, fixtures_mibs_dir, monkeypatch
+):
+    """收藏/历史跳转:按 OID 定位并选中树节点、刷新属性面板。"""
+    w = make_window()
+    qtbot.addWidget(w)
+    _patch_dialog(monkeypatch, [str(fixtures_mibs_dir / "IF-MIB")])
+    w._on_import()
+
+    w._jump_to_oid(IF_DESCR_OID)
+
+    assert w._tree.currentIndex().isValid()
+    assert "ifDescr" in w._property._title.text()
+
+
+def test_open_builder_invokes_dialog(
+    make_window, qtbot, fixtures_mibs_dir, monkeypatch
+):
+    """双击/右键构造 OID:为可构造节点打开构造对话框。"""
+    opened: list = []
+
+    class _FakeDialog:
+        def __init__(self, node, *args, **kwargs):
+            opened.append(node)
+
+        def exec(self):
+            return 0
+
+    monkeypatch.setattr(mw, "OidBuilderDialog", _FakeDialog)
+
+    w = make_window()
+    qtbot.addWidget(w)
+    _patch_dialog(monkeypatch, [str(fixtures_mibs_dir / "IF-MIB")])
+    w._on_import()
+
+    node = w._model.node_from_index(w._model.index_from_oid(IF_DESCR_OID))
+    assert node is not None
+    w._open_builder(node)
+
+    assert opened == [node]

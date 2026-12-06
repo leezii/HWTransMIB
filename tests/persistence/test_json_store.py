@@ -2,6 +2,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from hwtransmib.persistence.json_store import JsonStore
 
 
@@ -54,3 +56,34 @@ def test_non_dict_json_backed_up(tmp_path: Path):
     path.write_text('["bad"]', encoding="utf-8")
     JsonStore(path, default={})
     assert len(list(tmp_path.glob("list.json.corrupt.*"))) == 1
+
+
+def test_write_failure_cleans_temp_file(tmp_path: Path, monkeypatch):
+    """写入中途失败(如磁盘满)→ 清理临时文件并抛原异常,不留垃圾。"""
+    import hwtransmib.persistence.json_store as js
+
+    store = JsonStore(tmp_path / "data.json", default={})
+
+    def _raise(*_args):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(js.os, "replace", _raise)
+    with pytest.raises(OSError):
+        store.write({"k": "v"})
+    assert list(tmp_path.glob("*.tmp")) == []
+
+
+def test_backup_failure_is_tolerated(tmp_path: Path, monkeypatch):
+    """损坏备份失败(如权限问题)不应阻断读取,文件保持原样。"""
+    import hwtransmib.persistence.json_store as js
+
+    path = tmp_path / "bad.json"
+    path.write_text("{ broken", encoding="utf-8")
+
+    def _raise(*_args):
+        raise OSError("permission denied")
+
+    monkeypatch.setattr(js.os, "replace", _raise)
+    store = JsonStore(path, default={"x": 0})  # 不应抛异常
+    assert store.read() == {"x": 0}
+    assert path.exists()

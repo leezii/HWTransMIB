@@ -96,8 +96,8 @@ class OidBuilderDialog(QDialog):
             return
         labels = [f"{name} ({value})" for name, value in spec.named_values]
         completer = QCompleter(labels, edit)
-        completer.setCaseSensitivity(Qt.CaseInsensitive)
-        completer.setFilterMode(Qt.MatchContains)
+        completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        completer.setFilterMode(Qt.MatchFlag.MatchContains)
         edit.setCompleter(completer)
 
     def _prefill_template(self, spec, edit: QLineEdit) -> None:

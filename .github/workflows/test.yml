@@ -29,6 +29,9 @@ jobs:
       - name: Lint (ruff)
         run: uv run ruff check src tests
 
+      - name: Type check (mypy)
+        run: uv run mypy
+
   test:
     runs-on: ubuntu-latest
     strategy:
@@ -71,4 +74,7 @@ jobs:
       - name: Run tests
         # xvfb-run 提供虚拟帧缓冲;配合 QT_QPA_PLATFORM=offscreen 双保险,
         # 覆盖既需 offscreen 渲染又需真实 display 事件的场景。
-        run: xvfb-run -a uv run pytest
+        # 覆盖率门槛防止测试增删导致覆盖回退(当前基线 87%)。
+        run: |
+          xvfb-run -a uv run pytest \
+            --cov=hwtransmib --cov-report=term --cov-fail-under=85

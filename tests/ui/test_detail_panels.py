@@ -88,6 +88,25 @@ def test_on_hist_double_click_no_item_safe(qtbot):
     on_hist_double_click(table, 0, lambda s: None)  # 不应抛异常
 
 
+def test_on_hist_context_menu_missing_oid_cell_safe(qtbot, monkeypatch):
+    """右键行存在但 OID 单元格缺失(数据异常)→ 安全返回,不抛 None.text()。"""
+    from PySide6.QtCore import QPoint
+    from PySide6.QtWidgets import QTableWidget, QTableWidgetItem
+
+    from hwtransmib.ui.detail_panels import on_hist_context_menu
+    table = QTableWidget(1, 4)
+    qtbot.addWidget(table)
+    table.setItem(0, 0, QTableWidgetItem("12-06 10:00"))  # 只有时间列
+    # itemAt 必须返回非 None 才会走到取 OID 单元格的分支
+    monkeypatch.setattr(table, "itemAt", lambda pos: table.item(0, 0))
+    cbs, _ = _make_callbacks()
+    fake_ud = type("U", (), {"remove_history_entry": lambda *a: None})()
+
+    on_hist_context_menu(
+        table, QPoint(0, 0), None, fake_ud, None, cbs
+    )  # 不应抛异常
+
+
 def test_on_fav_double_click_selects_node(qtbot):
     """收藏表双击 → 通过 model 定位节点并回调 select_cb。"""
     from PySide6.QtWidgets import QTableWidget

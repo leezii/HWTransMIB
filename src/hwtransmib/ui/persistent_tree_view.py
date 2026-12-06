@@ -9,7 +9,9 @@ QTreeView 的视图项(view items)是懒创建的:setExpanded 在子项尚未实
 """
 from __future__ import annotations
 
-from PySide6.QtCore import QModelIndex, Qt
+from typing import cast
+
+from PySide6.QtCore import QModelIndex, QPersistentModelIndex, Qt
 from PySide6.QtWidgets import QTreeView
 
 
@@ -57,7 +59,8 @@ class PersistentTreeView(QTreeView):
     def remove_expanded(self, oid: str) -> None:
         self._expanded_oids.discard(oid)
 
-    def rowsInserted(self, parent: QModelIndex, start: int, end: int) -> None:
+    def rowsInserted(self, parent: QModelIndex | QPersistentModelIndex,
+                     start: int, end: int) -> None:
         """行插入时(视图项创建),自动展开应展开的节点。
 
         这是确定性渲染的关键:setExpanded 展开父节点会创建子项,
@@ -67,8 +70,9 @@ class PersistentTreeView(QTreeView):
         model = self.model()
         if model is None:
             return
+        parent_index = cast(QModelIndex, parent)
         for row in range(start, end + 1):
-            child = model.index(row, 0, parent)
+            child = model.index(row, 0, parent_index)
             if not child.isValid():
                 continue
             oid = child.data(Qt.ItemDataRole.UserRole)

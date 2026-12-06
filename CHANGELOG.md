@@ -18,10 +18,20 @@
 - 移除 uv 模板残留 `hwtransmib.hello()`,以及未使用 API:`MibTreeBuilder._syntax_of_symbol`、`MibParser.builder`、`MibTreeModel.reset_root`、`MibNode.name_path` 及对应测试
 - `tests/test_smoke.py` 从 `assert 1 + 1 == 2` 改为“导入全部子模块”的冒烟测试
 - `_extract_named_values` 的静默异常补 `logger.debug`
+- 移除未使用的 `pillow` 开发依赖,删除本地实验文件 `test_exclude.spec`
+
+### 工程化
+
+- **发布前测试门禁**:`build.yml` 新增 `test` job,`build` 设置 `needs: test`,测试失败不再产出 release 包
+- **覆盖率门槛**:CI 测试命令加 `--cov-fail-under=85`,防止覆盖回退
+- **类型检查**:引入 mypy(29 个源文件 0 错误),`pyproject.toml` 增加 `[tool.mypy]` 配置,dev 依赖加入 `mypy`
+- **包元数据**:补齐 PEP 639 `license`/`license-files`(MIT)、`keywords`、`classifiers`、`Project-URL`
+- **测试补充**:`persistent_tree_view` 展开逻辑(4)、`detail_panels` OID 单元格缺失边界(1)、`json_store` 写入/备份失败(2)、主窗口收藏切换/复制/跳转/构造(4)
+- **修复**:历史表右键在 OID 单元格缺失时 `None.text()` 崩溃;顺带消除菜单 lambda 返回元组导致的可读性问题
 
 ### 测试
 
-- 新增 12 个用例:临时目录清理(2)、JSON 非对象容错(2)、日志与异常钩子(4)、主窗口健壮性/交互(4);总数 263 → 273,总覆盖率 86% → 87%
+- 新增 23 个用例(第一批 12 + 第二批 11):临时目录清理、JSON 非对象容错、日志与异常钩子、主窗口健壮性/交互、树展开持久化、写入失败清理等;总数 263 → 284,总覆盖率 86% → 89%
 
 ## [v0.8.4] - 2026-12-06
 

@@ -87,8 +87,13 @@ def on_fav_context_menu(table: QTableWidget, pos, parent, ud, cbs: PanelCallback
     copy_act.triggered.connect(lambda: cbs.copy_text(oid))
     menu.addAction(copy_act)
     menu.addSeparator()
+
+    def _remove_favorite() -> None:
+        ud.remove_favorite(oid)
+        cbs.refresh()
+
     remove_act = QAction(icon("star-off"), "取消收藏", parent)
-    remove_act.triggered.connect(lambda: (ud.remove_favorite(oid), cbs.refresh()))
+    remove_act.triggered.connect(_remove_favorite)
     menu.addAction(remove_act)
     menu.exec(table.viewport().mapToGlobal(pos))
 
@@ -108,7 +113,10 @@ def on_hist_context_menu(table: QTableWidget, pos, parent, ud, model,
     if item is None:
         return
     row = item.row()
-    oid = table.item(row, 1).text()
+    oid_item = table.item(row, 1)
+    if oid_item is None:
+        return
+    oid = oid_item.text()
     menu = QMenu(parent)
     copy_act = QAction(icon("copy"), "复制 OID", parent)
     copy_act.triggered.connect(lambda: cbs.copy_text(oid))
@@ -120,7 +128,12 @@ def on_hist_context_menu(table: QTableWidget, pos, parent, ud, model,
         jump_act.setEnabled(False)
     menu.addAction(jump_act)
     menu.addSeparator()
+
+    def _delete_entry() -> None:
+        ud.remove_history_entry(oid)
+        cbs.refresh()
+
     del_act = QAction(icon("star-off"), "删除该项", parent)
-    del_act.triggered.connect(lambda: (ud.remove_history_entry(oid), cbs.refresh()))
+    del_act.triggered.connect(_delete_entry)
     menu.addAction(del_act)
     menu.exec(table.viewport().mapToGlobal(pos))
