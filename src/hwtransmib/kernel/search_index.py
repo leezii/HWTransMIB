@@ -9,6 +9,9 @@ from dataclasses import dataclass
 
 from hwtransmib.kernel.model import MibNode
 
+# 单次搜索最多返回的结果数(UI 超出时提示用户细化关键词)
+SEARCH_LIMIT = 100
+
 
 @dataclass
 class SearchResult:
@@ -29,7 +32,7 @@ class SearchIndex:
         for child in node.children:
             self._collect(child)
 
-    def search(self, query: str, limit: int = 100) -> list[SearchResult]:
+    def search(self, query: str, limit: int = SEARCH_LIMIT) -> list[SearchResult]:
         """返回匹配结果(含命中维度)。完整 OID 精确匹配优先排在首位。"""
         q = query.strip().lower()
         if not q:

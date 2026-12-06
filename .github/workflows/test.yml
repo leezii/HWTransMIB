@@ -78,3 +78,29 @@ jobs:
         run: |
           xvfb-run -a uv run pytest \
             --cov=hwtransmib --cov-report=term --cov-fail-under=85
+
+  # macOS 冒烟:覆盖深色主题/文件对话框等平台差异(仅主 Python 版本)
+  test-macos:
+    runs-on: macos-latest
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v8.2.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - name: Install dependencies
+        run: uv sync --extra dev
+
+      - name: Run tests
+        run: |
+          uv run pytest --cov=hwtransmib --cov-report=term --cov-fail-under=85

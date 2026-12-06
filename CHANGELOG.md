@@ -20,18 +20,34 @@
 - `_extract_named_values` 的静默异常补 `logger.debug`
 - 移除未使用的 `pillow` 开发依赖,删除本地实验文件 `test_exclude.spec`
 
+### 新增与体验
+
+- **拖拽导入**:MIB 文件可直接拖入主窗口导入(仅接受存在的本地文件)
+- **导入目录记忆**:文件对话框默认定位到上次导入目录
+- **搜索提示完善**:搜索框提示包含“描述”;结果达到上限时显示“仅显示前 N 条,请细化关键词”
+- **对象释放**:树/收藏/历史右键菜单与 OID 构造对话框在关闭后 `deleteLater`,避免长会话累积 Qt 对象
+
+### 性能
+
+- **MIB 编译缓存**:新增 `~/.hwtransmib/compiled` 持久缓存,按源文件 mtime 复用已编译 `.py`(`PyFileSearcher`),跨启动生效;显式导入的模块用真实文件 mtime 构造 `MibInfo`,避免缓存永久失效。无缓存时仍使用一次性临时目录
+- **搜索基准扩展**:`bench_search.py` 支持真实 IF-MIB + 可配置规模合成树(`--nodes`,默认 20 万)。实测 2 万节点 5.7ms、5 万节点 14ms、20 万节点 56ms;常用规模维持 YAGNI,暂不引入索引
+- **macOS 打包迁移 onedir**:改用 `COLLECT + BUNDLE`,消除 PyInstaller 6.16+ 对 onefile+.app 的弃用警告(v7 将报错);产物仍为单个 `HWTransMIB.app`
+
 ### 工程化
 
 - **发布前测试门禁**:`build.yml` 新增 `test` job,`build` 设置 `needs: test`,测试失败不再产出 release 包
 - **覆盖率门槛**:CI 测试命令加 `--cov-fail-under=85`,防止覆盖回退
-- **类型检查**:引入 mypy(29 个源文件 0 错误),`pyproject.toml` 增加 `[tool.mypy]` 配置,dev 依赖加入 `mypy`
+- **类型检查**:引入 mypy(30 个源文件 0 错误),`pyproject.toml` 增加 `[tool.mypy]` 配置,dev 依赖加入 `mypy`
 - **包元数据**:补齐 PEP 639 `license`/`license-files`(MIT)、`keywords`、`classifiers`、`Project-URL`
-- **测试补充**:`persistent_tree_view` 展开逻辑(4)、`detail_panels` OID 单元格缺失边界(1)、`json_store` 写入/备份失败(2)、主窗口收藏切换/复制/跳转/构造(4)
+- **单实例保护**:基于 `QLocalServer` 的实例锁,重复启动直接退出(实测 0.28s),避免多开覆盖 `~/.hwtransmib` 配置
+- **跨平台 CI**:测试矩阵增加 `macos-latest` 冒烟 job
+- **协作配套**:新增 `.pre-commit-config.yaml`(ruff + mypy)、`.github/dependabot.yml`、`CONTRIBUTING.md`
+- **测试补充**:`persistent_tree_view` 展开逻辑(4)、`detail_panels` OID 单元格缺失边界(1)、`json_store` 写入/备份失败(2)、主窗口收藏切换/复制/跳转/构造(4)、编译缓存(4)、单实例(4)、应用入口装配(3)、拖拽/搜索/目录记忆等 UI 行为(11)
 - **修复**:历史表右键在 OID 单元格缺失时 `None.text()` 崩溃;顺带消除菜单 lambda 返回元组导致的可读性问题
 
 ### 测试
 
-- 新增 23 个用例(第一批 12 + 第二批 11):临时目录清理、JSON 非对象容错、日志与异常钩子、主窗口健壮性/交互、树展开持久化、写入失败清理等;总数 263 → 284,总覆盖率 86% → 89%
+- 新增 47 个用例(第一批 12 + 第二批 11 + 第三批 24),移除 2 个死代码测试;总数 263 → 308,总覆盖率 86% → 93%(CI 门槛 85%)
 
 ## [v0.8.4] - 2026-12-06
 

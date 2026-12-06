@@ -28,8 +28,10 @@ class ImportReport:
 class ImportService:
     """MIB 文件导入服务。"""
 
-    def __init__(self, extra_sources: list[str] | None = None) -> None:
+    def __init__(self, extra_sources: list[str] | None = None,
+                 cache_dir: str | Path | None = None) -> None:
         self._sources = list(extra_sources or [])
+        self._cache_dir = cache_dir
         self._parser: MibParser | None = None
         self._root: MibNode | None = None
 
@@ -40,22 +42,28 @@ class ImportService:
         # 模块名 -> 文件内容: 让 MibParser 通过 CallbackReader 按模块名直接
         # 提供内容,绕开 PySMI FileReader 的文件名匹配(文件名常≠模块名)。
         module_contents: dict[str, str] = {}
+        module_mtimes: dict[str, float] = {}
         for fp in file_paths:
             path = Path(fp)
             if not path.exists():
                 report.errors.append(f"文件不存在: {fp}")
                 continue
             source_dirs.add(str(path.parent))
-            name, content = self._extract_module(path)
+            name, content, mtime = self._extract_module(path)
             module_names.append(name)
             if content is not None:
                 module_contents[name] = content
+                if mtime is not None:
+                    module_mtimes[name] = mtime
 
         # 重新导入会替换 parser:先清理旧 parser 的编译临时目录
         if self._parser is not None:
             self._parser.close()
         self._parser = MibParser(
-            extra_sources=list(source_dirs), user_contents=module_contents
+            extra_sources=list(source_dirs),
+            user_contents=module_contents,
+            cache_dir=self._cache_dir,
+            user_mtimes=module_mtimes,
         )
         result = self._parser.parse(module_names)
         report.loaded_modules = result.loaded_modules
@@ -76,19 +84,22 @@ class ImportService:
             raise RuntimeError("尚未导入任何 MIB")
         return self._parser
 
-    def _extract_module(self, path: Path) -> tuple[str, str | None]:
-        """从文件内容提取 DEFINITIONS 模块名与内容。
+    def _extract_module(
+        self, path: Path
+    ) -> tuple[str, str | None, float | None]:
+        """从文件内容提取 DEFINITIONS 模块名、内容与 mtime。
 
         优先匹配 `XXX DEFINITIONS ::= BEGIN` 子句(容忍前导注释与空白)。
         提取失败时回退到文件名(去扩展名),并返回 None 内容(由 FileReader
         兜底,行为不劣于改动前)。
 
-        返回 (module_name, content | None)。
+        返回 (module_name, content | None, mtime | None)。
         """
         try:
             text = path.read_text(encoding="utf-8", errors="replace")
+            mtime = path.stat().st_mtime
         except OSError:
-            return self._name_from_filename(path), None
+            return self._name_from_filename(path), None, None
 
         # SMIv2 模块头: 模块名(字母数字连字符) + DEFINITIONS ::= BEGIN
         # 文件头常有块注释,故搜索前若干行而非仅首行。
@@ -98,8 +109,8 @@ class ImportService:
             flags=re.MULTILINE,
         )
         if m:
-            return m.group(1), text
-        return self._name_from_filename(path), None
+            return m.group(1), text, mtime
+        return self._name_from_filename(path), None, None
 
     @staticmethod
     def _name_from_filename(path: Path) -> str:

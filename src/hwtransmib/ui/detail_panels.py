@@ -96,6 +96,7 @@ def on_fav_context_menu(table: QTableWidget, pos, parent, ud, cbs: PanelCallback
     remove_act.triggered.connect(_remove_favorite)
     menu.addAction(remove_act)
     menu.exec(table.viewport().mapToGlobal(pos))
+    menu.deleteLater()
 
 
 def on_hist_double_click(table: QTableWidget, row: int, copy_cb) -> None:
@@ -137,3 +138,4 @@ def on_hist_context_menu(table: QTableWidget, pos, parent, ud, model,
     del_act.triggered.connect(_delete_entry)
     menu.addAction(del_act)
     menu.exec(table.viewport().mapToGlobal(pos))
+    menu.deleteLater()

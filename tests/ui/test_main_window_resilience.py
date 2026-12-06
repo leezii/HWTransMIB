@@ -175,6 +175,9 @@ def test_open_builder_invokes_dialog(
         def exec(self):
             return 0
 
+        def deleteLater(self):
+            return None
+
     monkeypatch.setattr(mw, "OidBuilderDialog", _FakeDialog)
 
     w = make_window()

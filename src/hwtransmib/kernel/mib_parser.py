@@ -15,11 +15,14 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from pysmi import error as pysmi_error
 from pysmi.codegen.pysnmp import PySnmpCodeGen
 from pysmi.compiler import MibCompiler
+from pysmi.mibinfo import MibInfo
 from pysmi.parser.smi import parserFactory
 from pysmi.reader.callback import CallbackReader
 from pysmi.reader.localfile import FileReader
+from pysmi.searcher.pyfile import PyFileSearcher
 from pysmi.searcher.stub import StubSearcher
 from pysmi.writer.pyfile import PyFileWriter
 from pysnmp.smi import builder, compiler, error, view
@@ -58,6 +61,34 @@ def _bundled_standard_mibs_dir() -> str:
     return str(candidate)
 
 
+class _ContentsReader(CallbackReader):
+    """按模块名提供内存中的 MIB 内容,并保留源文件 mtime。
+
+    PySMI 的 CallbackReader 固定用 time.time() 作为 mtime,会让编译缓存永远
+    失效;这里用真实文件 mtime,使 PyFileSearcher 能按 mtime 正确判断复用。
+    """
+
+    def __init__(self, contents: dict[str, str],
+                 mtimes: dict[str, float]) -> None:
+        super().__init__(lambda name, ctx: contents.get(name))
+        self._contents = contents
+        self._mtimes = mtimes
+
+    def get_data(self, mibname, **options):
+        res = self._contents.get(mibname)
+        if not res:
+            raise pysmi_error.PySmiReaderFileNotFoundError(
+                mibname=mibname, reader=self
+            )
+        return (
+            MibInfo(
+                path="file:///dev/stdin", file="", name=mibname,
+                mtime=self._mtimes.get(mibname, 0.0),
+            ),
+            res,
+        )
+
+
 class MibParser:
     """封装 PySnmp 的 MIB 加载与查询。
 
@@ -66,25 +97,37 @@ class MibParser:
         通过 CallbackReader 按模块名直接提供内容,绕开 FileReader 的文件名
         匹配(厂商 MIB 文件名常与其 DEFINITIONS 模块名不一致)。依赖与未在
         此映射中的模块仍走 FileReader 兜底。
+    cache_dir: 编译产物持久化目录。提供时跨进程复用已编译 .py(PyFileSearcher
+        按 mtime 判断是否过期);为 None 时使用一次性临时目录(测试/默认)。
     """
 
     def __init__(
         self,
         extra_sources: list[str] | None = None,
         user_contents: dict[str, str] | None = None,
+        cache_dir: str | Path | None = None,
+        user_mtimes: dict[str, float] | None = None,
     ) -> None:
         self._sources = list(extra_sources or [])
         self._user_contents = dict(user_contents or {})
+        self._user_mtimes = dict(user_mtimes or {})
         self._builder = builder.MibBuilder()
         compiler.add_mib_compiler(self._builder)
         self._view: view.MibViewController | None = None
         self._loaded: set[str] = set()
-        # 已编译输出目录:临时目录对象持有生命周期,close()/GC 时删除
-        self._compile_dir = tempfile.TemporaryDirectory(
-            prefix="hwtransmib_compile_"
-        )
-        self._compile_out: str = self._compile_dir.name
         self._compile_source_added = False
+
+        if cache_dir is None:
+            # 一次性临时目录:持有生命周期,close()/GC 时删除
+            self._temp_dir: tempfile.TemporaryDirectory | None = (
+                tempfile.TemporaryDirectory(prefix="hwtransmib_compile_")
+            )
+            self._compile_out = self._temp_dir.name
+        else:
+            # 持久缓存:目录保留,靠编译产物 mtime 判断复用/重编译
+            self._temp_dir = None
+            Path(cache_dir).mkdir(parents=True, exist_ok=True)
+            self._compile_out = str(cache_dir)
 
     def parse(self, module_names: list[str]) -> ParseResult:
         """加载给定 MIB 模块(自动编译纯文本源文件 + 按依赖顺序补齐)。
@@ -132,9 +175,7 @@ class MibParser:
         # 显式导入的 MIB: 按模块名提供内容(str),优先命中
         if self._user_contents:
             mc.add_sources(
-                CallbackReader(
-                    lambda mibname, ctx: ctx.get(mibname), self._user_contents
-                )
+                _ContentsReader(self._user_contents, self._user_mtimes)
             )
         # 内置标准 MIB 纯文本目录作依赖来源
         std_dir = _bundled_standard_mibs_dir()
@@ -143,8 +184,8 @@ class MibParser:
         # 用户私有 MIB 目录(同目录跨文件依赖、extra_sources 兜底)
         for src in self._sources:
             mc.add_sources(FileReader(src))
-        # StubSearcher: 不依赖已编译缓存,全部重新编译
-        mc.add_searchers(StubSearcher())
+        # 先查持久缓存(mtime 未变则跳过编译),StubSearcher 兜底强制编译
+        mc.add_searchers(PyFileSearcher(out_dir), StubSearcher())
 
         compiled = mc.compile(*module_names)
         for name, status in compiled.items():
@@ -162,9 +203,11 @@ class MibParser:
             self._compile_source_added = True
 
     def close(self) -> None:
-        """清理编译产物临时目录。parser 废弃时调用,避免临时目录堆积。"""
+        """清理一次性编译临时目录(持久缓存目录保留)。"""
+        if self._temp_dir is None:
+            return
         try:
-            self._compile_dir.cleanup()
+            self._temp_dir.cleanup()
         except OSError:
             pass
 

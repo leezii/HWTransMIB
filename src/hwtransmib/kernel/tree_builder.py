@@ -125,6 +125,7 @@ class MibTreeBuilder:
         try:
             syn = sym.getSyntax()
         except Exception:
+            logger.debug("读取 SYNTAX 失败,返回 None", exc_info=True)
             return None
         if syn is None:
             return None

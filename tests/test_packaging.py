@@ -23,3 +23,19 @@ def test_spec_datas_covers_kernel_data():
     text = (ROOT / "hwtransmib.spec").read_text(encoding="utf-8")
     assert DATA_SRC in text
     assert DATA_DEST in text
+
+
+def test_pre_commit_config_covers_lint_and_types():
+    """pre-commit 配置存在且包含 ruff + mypy 钩子。"""
+    text = (ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8")
+    assert "ruff-pre-commit" in text
+    assert "id: ruff" in text
+    assert "id: mypy" in text
+
+
+def test_macos_build_uses_onedir():
+    """macOS 必须用 COLLECT + BUNDLE(onefile + .app 在 PyInstaller 7 会报错)。"""
+    text = (ROOT / "hwtransmib.spec").read_text(encoding="utf-8")
+    assert "COLLECT(" in text
+    assert "exclude_binaries=True" in text
+    assert "BUNDLE(" in text

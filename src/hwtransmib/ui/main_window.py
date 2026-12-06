@@ -13,8 +13,14 @@ import base64
 import logging
 from pathlib import Path
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QAction, QKeySequence, QShortcut
+from PySide6.QtCore import QMimeData, Qt
+from PySide6.QtGui import (
+    QAction,
+    QDragEnterEvent,
+    QDropEvent,
+    QKeySequence,
+    QShortcut,
+)
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -37,6 +43,7 @@ from PySide6.QtWidgets import (
 )
 
 from hwtransmib.kernel.model import MibNode
+from hwtransmib.kernel.search_index import SEARCH_LIMIT
 from hwtransmib.kernel.string_templates import StringTemplateStore
 from hwtransmib.logging_setup import default_log_path
 from hwtransmib.persistence.user_data import UserData
@@ -92,6 +99,8 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle("🌲 HWTransMIB")
         self.resize(1000, 700)
+        # 支持把 MIB 文件直接拖进窗口导入
+        self.setAcceptDrops(True)
         # 窗口图标(部分平台需在窗口对象上设置)
         try:
             from PySide6.QtGui import QIcon
@@ -390,12 +399,17 @@ class MainWindow(QMainWindow):
                            self._ud.config().get("detail_split_sizes"))
 
     def _on_import(self) -> None:
+        start_dir = self._ud.config().get("last_import_dir") or ""
         paths, _ = QFileDialog.getOpenFileNames(
-            self, "选择 MIB 文件", "",
+            self, "选择 MIB 文件", start_dir,
             "MIB 文件 (*.mib *.txt *.my);;所有文件 (*)",
         )
         if not paths:
             return
+        self._import_paths(paths)
+
+    def _import_paths(self, paths: list[str]) -> None:
+        """导入给定文件路径(对话框/拖拽共用),成功后记忆目录。"""
         try:
             report: ImportReport = self._import.import_files(paths)
         except Exception as exc:
@@ -412,6 +426,7 @@ class MainWindow(QMainWindow):
             return
         self._apply_loaded_tree(report, self._import.get_root())
         self._ud.set_imports(paths)
+        self._remember_import_dir(paths)
         self._refresh_favorites()
         self._refresh_history()
         self._status.setText(
@@ -422,6 +437,41 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(
                 self, "部分导入失败", "\n".join(report.errors)
             )
+
+    def _remember_import_dir(self, paths: list[str]) -> None:
+        """记录首个导入文件所在目录,供下次文件对话框定位。"""
+        if not paths:
+            return
+        cfg = self._ud.config()
+        cfg["last_import_dir"] = str(Path(paths[0]).parent)
+        self._ud.set_config(cfg)
+
+    # ---- 拖拽导入 ----
+
+    def dragEnterEvent(self, event: QDragEnterEvent) -> None:
+        if self._local_file_paths(event.mimeData()):
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dropEvent(self, event: QDropEvent) -> None:
+        paths = self._local_file_paths(event.mimeData())
+        if not paths:
+            event.ignore()
+            return
+        event.acceptProposedAction()
+        self._import_paths(paths)
+
+    @staticmethod
+    def _local_file_paths(mime: QMimeData) -> list[str]:
+        """从拖拽数据中提取存在的本地文件路径。"""
+        if not mime.hasUrls():
+            return []
+        return [
+            url.toLocalFile()
+            for url in mime.urls()
+            if url.isLocalFile() and Path(url.toLocalFile()).is_file()
+        ]
 
     def _apply_loaded_tree(self, report: ImportReport, root: MibNode) -> None:
         """应用一次成功导入的结果:装配树模型 + 初始化服务 + 恢复布局。
@@ -493,6 +543,12 @@ class MainWindow(QMainWindow):
             self._search_results.addItem(item)
         if results:
             self._select_node(results[0].node)
+            if len(results) >= SEARCH_LIMIT:
+                hint = QListWidgetItem(
+                    f"仅显示前 {SEARCH_LIMIT} 条结果,请细化关键词"
+                )
+                hint.setFlags(hint.flags() & ~Qt.ItemFlag.ItemIsEnabled)
+                self._search_results.addItem(hint)
             self._search_results.setVisible(True)
         else:
             hint = QListWidgetItem("未找到匹配节点")
@@ -526,8 +582,9 @@ class MainWindow(QMainWindow):
             return
         dlg = OidBuilderDialog(node, self._oid_svc, self._templates, self)
         dlg.exec()
-        # 对话框关闭后刷新历史(复制操作可能已记录)
+        # 对话框关闭后刷新历史(复制操作可能已记录),并释放对象
         self._refresh_history()
+        dlg.deleteLater()
 
     def _on_context_menu(self, pos) -> None:
         """树节点右键菜单:构造 OID / 复制 OID / 收藏 / 复制名称。"""
@@ -574,6 +631,7 @@ class MainWindow(QMainWindow):
         menu.addAction(fav_action)
 
         menu.exec(self._tree.viewport().mapToGlobal(pos))
+        menu.deleteLater()
 
     def _copy_text(self, text: str) -> None:
         """复制文本到剪贴板。"""

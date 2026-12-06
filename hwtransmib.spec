@@ -37,15 +37,15 @@ a = Analysis(
 
 pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
 
-# macOS 用 .app bundle(windowed),其他平台单文件
+# macOS 用 onedir(.app bundle);其他平台单文件
+# 注:PyInstaller 6.16+ 已弃用 onefile + macOS .app 组合(v7 将报错),
+# 故 macOS 改为 COLLECT + BUNDLE(产物仍是单个 .app 目录,可直接分发)。
 if sys.platform == "darwin":
     exe = EXE(
         pyz,
         a.scripts,
-        a.binaries,
-        a.zipfiles,
-        a.datas,
         [],
+        exclude_binaries=True,
         name="hwtransmib",
         debug=False,
         bootloader_ignore_signals=False,
@@ -55,8 +55,18 @@ if sys.platform == "darwin":
         console=False,
         icon="src/hwtransmib/ui/resources/app-icon.icns",
     )
-    app = BUNDLE(
+    coll = COLLECT(
         exe,
+        a.binaries,
+        a.zipfiles,
+        a.datas,
+        strip=False,
+        upx=True,
+        upx_exclude=[],
+        name="hwtransmib",
+    )
+    app = BUNDLE(
+        coll,
         name="HWTransMIB.app",
         icon="src/hwtransmib/ui/resources/app-icon.icns",
         bundle_identifier="com.hwtransmib.app",

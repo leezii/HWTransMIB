@@ -15,7 +15,7 @@ class SearchBox(QLineEdit):
 
     def __init__(self, parent=None, debounce_ms: int = 200) -> None:
         super().__init__(parent)
-        self.setPlaceholderText("搜索 节点名称 / OID...")
+        self.setPlaceholderText("搜索 节点名称 / OID / 描述...")
         self.setClearButtonEnabled(True)
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
