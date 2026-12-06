@@ -2,6 +2,40 @@
 
 本项目所有显著变更记录在此。版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [v0.8.7] - 2026-12-07
+
+### 修复
+
+- **OID 树根节点重复插入 iso(1)**:遍历到 `iso(1)` 时原守卫把它当普通节点插到根下,UI 出现两层 `iso`、节点数多算 1;现在跳过根节点,并用 cache 长度计数(顺带修掉被跳过的 `itu-t(0.x)` 也计数的问题)
+- **字符串索引列的数字输入被误当整数**:`DisplayString`/`SnmpAdminString` 索引输入 `"100"` 时曾被转成 int 交给 PySnmp,按定长字符串编码而抛 `ValueConstraintError` 或生成错误 OID;现在 `is_integer=False` 时一律按字符串编码,`isdigit` 兜底只用于旧数据
+- **取消导入被误判**:关闭 `QProgressDialog` 会补发 `canceled`,导致正常完成被当成"已取消";改为先取取消状态再关对话框
+
+### 性能
+
+- **搜索**:索引构建时预计算名称/描述小写,并把匹配移出 UI 线程(`QThreadPool` + generation 丢弃过期结果)。官方基准 20 万节点平均 58.1ms → 37.8ms,P95 94.1ms → 66.8ms
+- **导入 / 启动重载**:解析改到线程池,手动导入提供可取消进度条,启动自动重载延后到事件循环并先显示窗口,不再"双击图标后几秒无反应"
+
+### 重构
+
+- `main_window` 拆出 `SearchController` 与 `ImportController`(860 行 → 698 行);`MibNode` 新增 `row_ancestor()/first_row_child()/index_specs_of()`,收敛三处重复的沿父链查找
+- 数据/缓存目录统一到 `paths.py`:遵循平台惯例,旧 `~/.hwtransmib` 存在时继续沿用;编译缓存独立到平台缓存目录并带 `pysnmp/pysmi` 版本段,依赖升级后旧产物自动失效
+
+### 质量与测试
+
+- mypy 对 `hwtransmib.kernel.*` 开启严格模式(补 16 处注解);`tree_builder` 覆盖率 83% → 99%
+- 新增搜索性能门禁(20 万节点 >50ms 记 xfail),每周一定时任务打开
+- 测试套件 101s → 23.7s:解析 fixture 共享编译缓存、成对用例参数化、去重 `make_window`/`patch_dialog`、去掉 `QTest.qWait` 忙等与冒烟固定 20s 等待
+
+### 构建与 CI
+
+- 测试套件抽成可复用工作流 `test-suite.yml`,`test.yml` 与 `build.yml` 共用;补 Windows 3.11 测试、并发控制
+- 发布链路增加可选的 macOS 签名/公证步骤(以 `HAS_APPLE_CERT` 门控,缺少 secrets 时自动跳过)
+
+### 兼容性
+
+- 已有用户继续使用 `~/.hwtransmib`,收藏/历史/模板不受影响;新安装使用各平台标准数据目录
+- 编译缓存迁移到新路径且带版本段,升级后首次启动会重新编译一次标准 MIB(之后复用)
+
 ## [v0.8.6] - 2026-12-06
 
 ### 构建与分发
