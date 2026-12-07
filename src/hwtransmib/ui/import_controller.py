@@ -9,7 +9,7 @@ import logging
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, Signal
+from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtWidgets import QProgressDialog, QWidget
 
 from hwtransmib.kernel.mib_parser import warm_up_compiler
@@ -26,34 +26,8 @@ class _ImportSignals(QObject):
     failed = Signal(str)
 
 
-class _ImportTask(QRunnable):
-    """在线程池中执行一次 MIB 导入,避免解析期间 UI 假死。"""
-
-    def __init__(
-        self,
-        service: ImportService,
-        paths: list[str],
-        signals: _ImportSignals,
-        cancel_event: threading.Event,
-    ) -> None:
-        super().__init__()
-        self._service = service
-        self._paths = paths
-        self._signals = signals
-        self._cancel_event = cancel_event
-
-    def run(self) -> None:
-        try:
-            report = self._service.import_files(
-                self._paths,
-                progress=self._signals.progress.emit,
-                cancelled=self._cancel_event.is_set,
-            )
-        except Exception as exc:  # 解析异常经信号转为主线程提示
-            logger.exception("导入 MIB 失败")
-            self._signals.failed.emit(str(exc))
-            return
-        self._signals.finished.emit(report)
+_stack_lock = threading.Lock()
+_IMPORT_THREAD_STACK = 64 * 1024 * 1024
 
 
 class ImportController(QObject):
@@ -75,8 +49,7 @@ class ImportController(QObject):
         super().__init__(parent)
         self._service = service
         self._widget = parent_widget
-        self._pool = QThreadPool(self)
-        self._pool.setMaxThreadCount(1)
+        self._worker: threading.Thread | None = None
         self._signals = _ImportSignals(self)
         self._signals.progress.connect(self._on_progress)
         self._signals.finished.connect(self._on_finished)
@@ -128,8 +101,44 @@ class ImportController(QObject):
             dialog.canceled.connect(self.cancel)
             dialog.show()
             self._dialog = dialog
-        self._pool.start(_ImportTask(self._service, list(paths), self._signals, self._cancel_event))
+        self._worker = self._spawn_worker(list(paths))
         return True
+
+    def _spawn_worker(self, paths: list[str]) -> threading.Thread:
+        """在独立线程里跑导入。
+
+        用 Python 线程并显式加大栈:PySMI/PLY 首次编译会在解析器/词法器
+        构造与 LALR 建表时大量递归,Qt 线程池线程在 CI(CPython 3.11)上
+        出现过栈溢出式段错误。独立线程 + 64MB 栈也便于信号跨线程排队。
+        """
+        service = self._service
+        signals = self._signals
+        cancel_event = self._cancel_event
+
+        def _work() -> None:
+            try:
+                report = service.import_files(
+                    paths,
+                    progress=signals.progress.emit,
+                    cancelled=cancel_event.is_set,
+                )
+            except Exception as exc:  # 解析异常经信号转为主线程提示
+                logger.exception("导入 MIB 失败")
+                signals.failed.emit(str(exc))
+                return
+            signals.finished.emit(report)
+
+        with _stack_lock:
+            previous = threading.stack_size()
+            try:
+                threading.stack_size(_IMPORT_THREAD_STACK)
+                worker = threading.Thread(
+                    target=_work, name="hwtransmib-import", daemon=True
+                )
+                worker.start()
+            finally:
+                threading.stack_size(previous)
+        return worker
 
     def cancel(self) -> None:
         """用户取消:置位标志,当前文件解析完后停止。"""
