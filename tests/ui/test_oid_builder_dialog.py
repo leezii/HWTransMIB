@@ -207,3 +207,97 @@ def test_preview_ok_no_error_property(qtbot, setup):
     dlg = OidBuilderDialog(node, svc)
     qtbot.addWidget(dlg)
     assert dlg._preview.property("error") is False
+
+
+# ---- P0:对话框内"保存为模板" ----
+
+
+@pytest.fixture
+def community_setup(fixtures_mibs_dir, tmp_path, mib_cache_dir):
+    imp = ImportService(extra_sources=[str(fixtures_mibs_dir)], cache_dir=mib_cache_dir)
+    imp.import_files([str(fixtures_mibs_dir / "SNMP-COMMUNITY-MIB")])
+    svc = OidBuildService(parser=imp.get_parser(), root=imp.get_root(),
+                          user_data=UserData(base_dir=tmp_path))
+    return svc, imp.get_root()
+
+
+def _community_column(root):
+    return root.find("1.3.6.1.6.3.18.1.1.1.2")  # snmpCommunityName
+
+
+def test_save_template_button_saves_string_index(qtbot, community_setup, tmp_path):
+    """字符串索引值可一键保存到用户模板文件,并立即生效。"""
+    svc, root = community_setup
+    user = tmp_path / "templates.json"
+    store = StringTemplateStore(user, write_path=user)
+
+    dlg = OidBuilderDialog(_community_column(root), svc, store)
+    qtbot.addWidget(dlg)
+    dlg.set_index_value("snmpCommunityIndex", "public")
+
+    assert dlg._save_template_btn.isEnabled()
+    dlg._save_template_btn.click()
+
+    assert store.lookup("1.3.6.1.6.3.18.1.1.1.1") == "public"
+    assert user.is_file()
+    assert "已保存" in dlg._save_template_btn.text()
+
+
+def test_save_template_button_requires_value(qtbot, community_setup, tmp_path):
+    """没有填写可保存的字符串值时按钮不可用,填写后启用。"""
+    svc, root = community_setup
+    user = tmp_path / "templates.json"
+    store = StringTemplateStore(user, write_path=user)
+    dlg = OidBuilderDialog(_community_column(root), svc, store)
+    qtbot.addWidget(dlg)
+
+    assert not dlg._save_template_btn.isEnabled()
+
+    dlg.set_index_value("snmpCommunityIndex", "public")
+    assert dlg._save_template_btn.isEnabled()
+
+
+def test_save_template_button_disabled_for_readonly_store(qtbot, community_setup, tmp_path):
+    """只读 store(没有用户模板文件可写)时不提供保存。"""
+    svc, root = community_setup
+    store = StringTemplateStore(tmp_path / "templates.json")
+    store.reload()
+    dlg = OidBuilderDialog(_community_column(root), svc, store)
+    qtbot.addWidget(dlg)
+
+    dlg.set_index_value("snmpCommunityIndex", "public")
+
+    assert not dlg._save_template_btn.isEnabled()
+
+
+def test_save_template_skips_integer_and_enum_indexes(qtbot, ip_setup, tmp_path):
+    """整数/枚举索引列不写入模板(只有字符串列才有预填价值)。"""
+    svc, root = ip_setup
+    user = tmp_path / "templates.json"
+    store = StringTemplateStore(user, write_path=user)
+    node = root.find("1.3.6.1.2.1.4.31.3.1.3")  # ipIfStatsInReceives
+    dlg = OidBuilderDialog(node, svc, store)
+    qtbot.addWidget(dlg)
+    dlg.set_index_value("ipIfStatsIPVersion", "ipv4")
+    dlg.set_index_value("ipIfStatsIfIndex", "5")
+
+    assert not dlg._save_template_btn.isEnabled()
+    dlg._save_template_btn.click()
+    assert not user.exists()
+
+
+def test_saved_template_prefills_next_dialog(qtbot, community_setup, tmp_path):
+    """保存后再打开同一列,自动预填刚才记住的值。"""
+    svc, root = community_setup
+    user = tmp_path / "templates.json"
+    store = StringTemplateStore(user, write_path=user)
+
+    first = OidBuilderDialog(_community_column(root), svc, store)
+    qtbot.addWidget(first)
+    first.set_index_value("snmpCommunityIndex", "private")
+    first._save_template_btn.click()
+
+    second = OidBuilderDialog(_community_column(root), svc, store)
+    qtbot.addWidget(second)
+
+    assert second._inputs["snmpCommunityIndex"].text() == "private"

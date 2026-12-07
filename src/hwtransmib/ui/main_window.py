@@ -518,10 +518,12 @@ class MainWindow(QMainWindow):
             parser=self._import.get_parser(), root=root, user_data=self._ud
         )
         # 公共模板先加载,用户模板后加载(同 OID 用户覆盖内置)
-        sources = [self._ud.base_dir / "templates.json"]
+        user_templates = self._ud.base_dir / "templates.json"
+        sources = [user_templates]
         if self._bundled_templates_path is not None:
             sources.insert(0, self._bundled_templates_path)
-        self._templates = StringTemplateStore(*sources)
+        # write_path 只指向用户文件:对话框"保存为模板"不会改动随包资源
+        self._templates = StringTemplateStore(*sources, write_path=user_templates)
         self._templates.reload()
         self._search_ctl.service = SearchService(root=root)
 

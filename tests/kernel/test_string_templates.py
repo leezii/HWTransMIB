@@ -4,6 +4,8 @@
 """
 import json
 
+import pytest
+
 from hwtransmib.kernel.string_templates import StringTemplateStore
 
 
@@ -180,3 +182,64 @@ def test_shape_malformed_json_does_not_crash(tmp_path):
     store.reload()
     assert store.lookup("1.2") == "ok"
     assert store.lookup("1.1") is None
+
+
+# ---- 写入用户模板(P0:对话框内"保存为模板")----
+
+
+def _entries(path):
+    return json.loads(path.read_text(encoding="utf-8"))["templates"]
+
+
+def test_set_template_writes_user_file(tmp_path):
+    """写入后内存命中、磁盘文件也存在该条目。"""
+    user = tmp_path / "templates.json"
+    store = StringTemplateStore(user, write_path=user)
+    store.reload()
+
+    store.set_template("1.3.6.1.2.1.4.22.1.3", "192.168.1.1")
+
+    assert store.lookup("1.3.6.1.2.1.4.22.1.3") == "192.168.1.1"
+    assert {"oid": "1.3.6.1.2.1.4.22.1.3", "template": "192.168.1.1"} in _entries(user)
+    # 重新加载仍能读到(落盘有效)
+    again = StringTemplateStore(user)
+    again.reload()
+    assert again.lookup("1.3.6.1.2.1.4.22.1.3") == "192.168.1.1"
+
+
+def test_set_template_preserves_entries_and_replaces_duplicate(tmp_path):
+    """已有条目保留,同一 OID 只更新值不重复追加。"""
+    user = tmp_path / "templates.json"
+    _write(user, {"templates": [
+        {"oid": "1.1", "template": "old"},
+        {"oid": "2.2", "template": "keep"},
+    ]})
+    store = StringTemplateStore(user, write_path=user)
+    store.reload()
+
+    store.set_template("1.1", "new")
+
+    pairs = [(e["oid"], e["template"]) for e in _entries(user)]
+    assert pairs == [("1.1", "new"), ("2.2", "keep")]
+    assert store.lookup("1.1") == "new"
+
+
+def test_read_only_store_cannot_edit(tmp_path):
+    """没有 write_path 的 store 只读,不提供编辑入口。"""
+    store = StringTemplateStore(tmp_path / "templates.json")
+    store.reload()
+
+    assert store.can_edit is False
+    with pytest.raises(RuntimeError):
+        store.set_template("1.1", "x")
+
+
+def test_set_template_creates_parent_directory(tmp_path):
+    """用户模板目录不存在时自动创建。"""
+    user = tmp_path / "nested" / "templates.json"
+    store = StringTemplateStore(user, write_path=user)
+
+    store.set_template("1.1", "v")
+
+    assert user.is_file()
+    assert store.lookup("1.1") == "v"

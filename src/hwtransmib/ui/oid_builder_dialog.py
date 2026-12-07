@@ -72,6 +72,13 @@ class OidBuilderDialog(QDialog):
         layout.addWidget(self._preview)
 
         btn_row = QHBoxLayout()
+        self._save_template_btn = QPushButton("保存为模板")
+        self._save_template_btn.setToolTip(
+            "把当前字符串索引值记住,下次构造同一列时自动预填"
+        )
+        self._save_template_btn.clicked.connect(self._save_templates)
+        self._save_template_btn.setEnabled(False)
+        btn_row.addWidget(self._save_template_btn)
         self._copy_btn = QPushButton("复制 OID")
         self._copy_btn.setIcon(icon("copy"))
         self._copy_btn.clicked.connect(self._copy)
@@ -173,6 +180,52 @@ class OidBuilderDialog(QDialog):
         # 动态属性变化后需通知 QSS 重新求值
         self._preview.style().unpolish(self._preview)
         self._preview.style().polish(self._preview)
+        self._update_save_button()
+
+    def _collect_templates(self) -> list[tuple[str, str]]:
+        """收集可保存的模板:(列 OID, 值)。
+
+        只处理字符串类索引列(非整数、非枚举)且已填写值的项——整数/
+        枚举列没有预填价值,也不应污染用户模板。
+        """
+        if self._templates is None or not self._templates.can_edit:
+            return []
+        pairs: list[tuple[str, str]] = []
+        for spec in self._row_specs():
+            if spec.is_integer or spec.named_values or not spec.column_oid:
+                continue
+            edit = self._inputs.get(spec.column_name)
+            if edit is None:
+                continue
+            value = edit.text().strip()
+            if value:
+                pairs.append((spec.column_oid, value))
+        return pairs
+
+    def _update_save_button(self) -> None:
+        if not hasattr(self, "_save_template_btn"):
+            return
+        self._save_template_btn.setEnabled(bool(self._collect_templates()))
+
+    def _save_templates(self) -> None:
+        """把当前字符串索引值写入用户模板文件。"""
+        pairs = self._collect_templates()
+        if not pairs or self._templates is None:
+            return
+        try:
+            for column_oid, value in pairs:
+                self._templates.set_template(column_oid, value)
+        except OSError as exc:
+            QMessageBox.warning(self, "保存失败", str(exc))
+            return
+        self._save_template_btn.setText(f"✓ 已保存 {len(pairs)} 项")
+        self._save_template_btn.setEnabled(False)
+        QTimer.singleShot(2000, self._restore_save_btn)
+
+    def _restore_save_btn(self) -> None:
+        """恢复保存按钮文字与可用状态。"""
+        self._save_template_btn.setText("保存为模板")
+        self._update_save_button()
 
     def _copy(self) -> None:
         """复制 OID 到剪贴板,并记录历史。按钮闪烁反馈。"""
