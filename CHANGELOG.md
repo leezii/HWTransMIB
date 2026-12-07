@@ -2,6 +2,19 @@
 
 本项目所有显著变更记录在此。版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [v0.8.8] - 2026-12-07
+
+### 修复
+
+- **Windows 上 MIB 缓存不刷新**:PySMI 的 `PyFileWriter` 用 `os.rename` 落盘,而 Windows 的 rename 不能覆盖已存在文件——修改过的 MIB 重新导入时编译失败、旧 `.py` 继续被加载,树不更新且只提示"编译失败"。现在编译前先删除比源文件旧的 `.py`/`.pyc`,让写入总是新建文件
+- **CI 偶发段错误**(Ubuntu + CPython 3.11):崩溃栈始终在 PySMI/PLY 的 `lex.lex`/`yacc` 建表,触发点是后台线程首次构造解析器。解析器构造移回主线程并在进程内复用实例,导入线程改为独立 64MB 栈线程;连续 3 轮五平台 CI 全绿
+
+### 测试
+
+- 新增"模拟 Windows `os.rename` 语义"的缓存刷新回归测试(在 macOS/Linux 上也能守护该路径),并撤掉此前的 Windows skip
+- `ImportService` 拆出 `prepare()`(读文件 + 构造解析器,主线程)与 `execute()`(编译 + 装载,工作线程);同步 `import_files()` 行为不变
+- 全量 372 passed,覆盖率仍满足 85% 门槛
+
 ## [v0.8.7] - 2026-12-07
 
 ### 修复
