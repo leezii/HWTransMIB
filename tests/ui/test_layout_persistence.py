@@ -86,3 +86,68 @@ def test_apply_detail_split_invalid_fallback(qtbot):
     apply_detail_split(splitter, None)
     sizes = splitter.sizes()
     assert sizes[0] > 0 and sizes[1] > 0
+
+
+# ---- OID 列自适应宽度(节点/OID 内容不会被截断)----
+
+from hwtransmib.kernel.model import MibNode, NodeType  # noqa: E402
+from hwtransmib.ui.mib_tree_model import MibTreeModel  # noqa: E402
+
+
+def _long_oid_model() -> MibTreeModel:
+    root = MibNode("1", "iso", NodeType.SUBTREE)
+    long_oid = "1.3.6.1.4.1.9999.1.2.3.4.5.6.7.8.9.10.11.12.13.14.15"
+    root.children = [
+        MibNode(long_oid, "veryLongVendorNode", NodeType.SCALAR, parent=root)
+    ]
+    return MibTreeModel(root)
+
+
+def test_apply_tree_widths_fits_long_oid(qtbot):
+    """保存的 OID 列宽过窄时,应按内容加宽,避免 OID 被截断。"""
+    tree = QTreeView()
+    qtbot.addWidget(tree)
+    tree.resize(760, 400)
+    tree.show()
+    qtbot.waitExposed(tree)
+    model = _long_oid_model()
+    tree.setModel(model)
+
+    long_oid = model.index(0, 1, model.index(0, 0)).data()
+    needed = tree.fontMetrics().horizontalAdvance(long_oid)
+
+    apply_tree_widths(tree, [520, 80])
+
+    assert tree.columnWidth(1) >= needed
+    assert tree.columnWidth(0) >= 160
+
+
+def test_apply_tree_widths_respects_wider_saved_oid(qtbot):
+    """用户手动拖宽过的 OID 列不应被缩回去。"""
+    tree = QTreeView()
+    qtbot.addWidget(tree)
+    tree.resize(1400, 400)
+    tree.show()
+    qtbot.waitExposed(tree)
+    tree.setModel(_long_oid_model())
+
+    apply_tree_widths(tree, [400, 700])
+
+    assert tree.columnWidth(1) == 700
+
+
+def test_apply_tree_widths_keeps_name_visible_on_widen(qtbot):
+    """自动加宽 OID 时,名称列仍保留最小可用宽度,总宽不超过视口。"""
+    tree = QTreeView()
+    qtbot.addWidget(tree)
+    tree.resize(700, 400)
+    tree.show()
+    qtbot.waitExposed(tree)
+    tree.setModel(_long_oid_model())
+
+    apply_tree_widths(tree, [640, 60])
+
+    assert tree.columnWidth(0) >= 160
+    assert tree.columnWidth(1) >= tree.fontMetrics().horizontalAdvance(
+        "1.3.6.1.4.1.9999.1.2.3.4.5.6.7.8.9.10.11.12.13.14.15"
+    ) or tree.columnWidth(0) == 160

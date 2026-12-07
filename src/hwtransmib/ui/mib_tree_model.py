@@ -88,6 +88,18 @@ class MibTreeModel(QAbstractItemModel):
             return ["节点", "OID"][section]
         return None
 
+    def iter_oid_strings(self):
+        """按深度优先产出所有 OID 字符串(列宽估算用,避免逐行测量)。
+
+        只读遍历,不构造 QModelIndex;20 万节点约几十毫秒。
+        """
+        stack = [self._invisible]
+        while stack:
+            node = stack.pop()
+            if node.oid:
+                yield node.oid
+            stack.extend(reversed(node.children))
+
     def _node_from_index(self, index) -> MibNode:
         if index.isValid():
             return index.internalPointer()

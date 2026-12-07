@@ -5,6 +5,7 @@ from hwtransmib.kernel.model import MibNode, NodeType
 from hwtransmib.persistence.user_data import UserData
 from hwtransmib.services.import_service import ImportService
 from hwtransmib.ui.main_window import MainWindow
+from hwtransmib.ui.mib_tree_model import MibTreeModel
 
 
 def _build_tree() -> MibNode:
@@ -627,3 +628,25 @@ def test_search_no_result_shows_hint(make_window, qtbot):
     texts = [w._search_results.item(r).text()
              for r in range(w._search_results.count())]
     assert "未找到匹配节点" in texts
+
+
+def test_oid_column_auto_fits_long_content(make_window, qtbot):
+    """主窗口加载后 OID 列应容纳最长 OID,无需手动拖动列宽。"""
+    root = MibNode("1", "iso", NodeType.SUBTREE)
+    long_oid = "1.3.6.1.4.1.9999.1.2.3.4.5.6.7.8.9.10.11.12.13.14.15"
+    root.children = [
+        MibNode(long_oid, "veryLongVendorNode", NodeType.SCALAR, parent=root)
+    ]
+    model = MibTreeModel(root)
+
+    w = make_window()
+    qtbot.addWidget(w)
+    w.show()
+    qtbot.waitExposed(w)
+    w._model = model
+    w._tree.setModel(model)
+
+    w._apply_column_widths()
+
+    needed = w._tree.fontMetrics().horizontalAdvance(long_oid)
+    assert w._tree.columnWidth(1) >= needed
