@@ -1,6 +1,6 @@
 [project]
 name = "hwtransmib"
-version = "0.8.8"
+version = "0.8.9"
 description = "SNMP MIB 浏览与 OID 构造工具"
 readme = "README.md"
 license = "MIT"
