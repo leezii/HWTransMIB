@@ -118,3 +118,78 @@ def test_description_empty_when_none(qtbot):
     node = MibNode("1.3.6.1.2.1.1.1", "sysDescr", NodeType.SCALAR)
     panel.show_node(node)
     assert panel._desc_view.toPlainText() == ""
+
+
+# ---- 描述区:按内容自适应高度,无描述时隐藏 ----
+
+
+def _shown_panel(qtbot, width: int = 460, height: int = 620) -> PropertyPanel:
+    panel = PropertyPanel()
+    qtbot.addWidget(panel)
+    panel.resize(width, height)
+    panel.show()
+    qtbot.waitExposed(panel)
+    return panel
+
+
+def _scalar(description: str | None = None) -> MibNode:
+    return MibNode(
+        "1.3.6.1.2.1.1.1", "sysDescr", NodeType.SCALAR, description=description
+    )
+
+
+def test_description_block_hidden_when_node_has_none(qtbot):
+    """节点没有 DESCRIPTION 时,标题和文本框都隐藏,不占高度。"""
+    panel = _shown_panel(qtbot)
+
+    panel.show_node(_scalar(None))
+
+    assert panel._desc_view.isHidden()
+    assert panel._desc_label.isHidden()
+
+
+def test_description_block_shown_and_fits_short_text(qtbot):
+    """有描述时显示,且高度贴合一行文本而不是撑满整块。"""
+    panel = _shown_panel(qtbot)
+
+    panel.show_node(_scalar("A textual description of the entity."))
+
+    assert panel._desc_view.isVisible()
+    assert panel._desc_label.isVisible()
+    assert panel._desc_view.height() < 120
+
+
+def test_description_height_capped_for_long_text(qtbot):
+    """长描述不会无限撑高,超过上限后在框内滚动。"""
+    panel = _shown_panel(qtbot)
+    long_text = "\n".join(f"line {i}: some description text" for i in range(80))
+
+    panel.show_node(_scalar(long_text))
+
+    assert panel._desc_view.height() <= 220
+    assert panel._desc_view.height() >= 80
+
+
+def test_description_height_reflows_with_width(qtbot):
+    """面板变窄后换行变多,描述区高度应随之增加。"""
+    panel = _shown_panel(qtbot, width=640)
+    text = "This sentence is long enough to wrap several times. " * 8
+    panel.show_node(_scalar(text))
+    wide_height = panel._desc_view.height()
+
+    panel.resize(320, 620)
+    qtbot.wait(50)
+
+    assert panel._desc_view.height() > wide_height
+
+
+def test_description_hides_after_selecting_node_without_one(qtbot):
+    """先看有描述的节点、再选中无描述节点时,描述块要收起来。"""
+    panel = _shown_panel(qtbot)
+    panel.show_node(_scalar("Some description."))
+    assert panel._desc_view.isVisible()
+
+    panel.show_node(_scalar(None))
+
+    assert panel._desc_view.isHidden()
+    assert panel._desc_label.isHidden()

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QTextDocument
 from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
@@ -15,6 +16,9 @@ from PySide6.QtWidgets import (
 from hwtransmib.kernel.model import MibNode, NodeType
 
 _NO_EDIT = ~Qt.ItemFlag.ItemIsEditable
+# 描述区高度上限:再长就在框内滚动,避免把属性表挤出面板
+_MAX_DESCRIPTION_HEIGHT = 220
+_MIN_DESCRIPTION_HEIGHT = 44
 
 
 class PropertyPanel(QWidget):
@@ -35,11 +39,14 @@ class PropertyPanel(QWidget):
         )
         self._table.verticalHeader().setVisible(False)
         layout.addWidget(self._table)
-        # DESCRIPTION 文本区(等宽字体由全局 QSS 设定)
-        layout.addWidget(QLabel("描述"))
+        # DESCRIPTION 文本区(等宽字体由全局 QSS 设定);有内容才显示,
+        # 高度按文本行数自适应
+        self._desc_label = QLabel("描述")
+        layout.addWidget(self._desc_label)
         self._desc_view = QPlainTextEdit()
         self._desc_view.setReadOnly(True)
-        layout.addWidget(self._desc_view, 1)  # stretch=1 占剩余空间
+        layout.addWidget(self._desc_view)
+        layout.addStretch(1)
 
     def show_node(self, node: MibNode) -> None:
         """填充属性表格(不含 DESCRIPTION),DESCRIPTION 写入文本区。"""
@@ -79,8 +86,49 @@ class PropertyPanel(QWidget):
             self._table.setItem(r, 0, key_item)
             self._table.setItem(r, 1, val_item)
         self._table.resizeRowsToContents()
-        # DESCRIPTION 写入独立文本区
-        self._desc_view.setPlainText(node.description or "")
+        # DESCRIPTION 写入独立文本区(无描述时整块隐藏)
+        self._set_description(node.description or "")
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if self._desc_view.isVisible():
+            self._fit_description()
+
+    def _set_description(self, text: str) -> None:
+        """显示/隐藏描述块,并让高度贴合内容。"""
+        text = text.strip()
+        visible = bool(text)
+        self._desc_label.setVisible(visible)
+        self._desc_view.setVisible(visible)
+        self._desc_view.setPlainText(text)
+        if visible:
+            self._fit_description()
+
+    def _fit_description(self) -> None:
+        """按当前宽度重排后取文本所需高度,并限制在可用空间内。"""
+        # 用面板宽度推算可用文本宽度:resizeEvent 触发时子控件尚未重排,
+        # 直接取 viewport 宽度会拿到旧值,导致换行高度不更新。
+        margin = 6 + 6 + self._desc_view.frameWidth() * 2
+        width = self.width() - margin
+        if width <= 0:
+            width = max(self._desc_view.viewport().width(), 160)
+        # QPlainTextEdit 的 document().size() 不随控件宽度换行;用临时
+        # QTextDocument 按目标宽度排版才能得到真实行高。
+        document = QTextDocument()
+        document.setDefaultFont(self._desc_view.font())
+        document.setPlainText(self._desc_view.toPlainText())
+        document.setTextWidth(width)
+        needed = int(
+            document.size().height()
+            + self._desc_view.frameWidth() * 2
+            + 12
+        )
+        reserved = self._table.height() + self._desc_label.height() + 32
+        available = max(_MIN_DESCRIPTION_HEIGHT, self.height() - reserved)
+        limit = min(_MAX_DESCRIPTION_HEIGHT, available)
+        self._desc_view.setFixedHeight(
+            max(_MIN_DESCRIPTION_HEIGHT, min(needed, limit))
+        )
 
     def _resolve_index_specs(self, node: MibNode):
         """返回 (index_specs, source_row)。
