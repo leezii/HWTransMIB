@@ -270,13 +270,13 @@ def test_import_runs_off_ui_thread(
     w = make_window()
     qtbot.addWidget(w)
     seen: dict[str, object] = {}
-    original = w._import.import_files
+    original = w._import.execute
 
-    def spy(paths, **kwargs):
+    def spy(prepared):
         seen["thread"] = threading.current_thread()
-        return original(paths, **kwargs)
+        return original(prepared)
 
-    monkeypatch.setattr(w._import, "import_files", spy)
+    monkeypatch.setattr(w._import, "execute", spy)
 
     w._import_paths([str(fixtures_mibs_dir / "IF-MIB")])
 

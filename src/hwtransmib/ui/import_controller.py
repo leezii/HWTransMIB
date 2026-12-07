@@ -101,27 +101,36 @@ class ImportController(QObject):
             dialog.canceled.connect(self.cancel)
             dialog.show()
             self._dialog = dialog
-        self._worker = self._spawn_worker(list(paths))
+        # 读文件与构造 PySMI 解析器留在主线程:PLY 建表不是线程安全的,
+        # 在后台线程首次构造曾在 CI(CPython 3.11)触发段错误。
+        try:
+            prepared = self._service.prepare(
+                list(paths),
+                progress=self._signals.progress.emit,
+                cancelled=self._cancel_event.is_set,
+            )
+        except Exception as exc:
+            logger.exception("导入 MIB 失败")
+            self._running = False
+            self._close_dialog()
+            self.failed.emit(str(exc), auto)
+            return False
+
+        self._worker = self._spawn_worker(prepared)
         return True
 
-    def _spawn_worker(self, paths: list[str]) -> threading.Thread:
-        """在独立线程里跑导入。
+    def _spawn_worker(self, prepared) -> threading.Thread:
+        """在线程里编译/装载 MIB(解析器已在主线程构造好)。
 
-        用 Python 线程并显式加大栈:PySMI/PLY 首次编译会在解析器/词法器
-        构造与 LALR 建表时大量递归,Qt 线程池线程在 CI(CPython 3.11)上
-        出现过栈溢出式段错误。独立线程 + 64MB 栈也便于信号跨线程排队。
+        独立线程 + 64MB 栈:PLY 在解析阶段仍有较深调用,Qt 线程池线程在
+        CI(CPython 3.11)上出现过段错误;显式大栈也便于信号跨线程排队。
         """
         service = self._service
         signals = self._signals
-        cancel_event = self._cancel_event
 
         def _work() -> None:
             try:
-                report = service.import_files(
-                    paths,
-                    progress=signals.progress.emit,
-                    cancelled=cancel_event.is_set,
-                )
+                report = service.execute(prepared)
             except Exception as exc:  # 解析异常经信号转为主线程提示
                 logger.exception("导入 MIB 失败")
                 signals.failed.emit(str(exc))

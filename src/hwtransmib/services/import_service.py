@@ -31,6 +31,21 @@ class ImportReport:
     node_count: int = 0
 
 
+@dataclass
+class PreparedImport:
+    """导入的"读文件 + 建解析器"阶段产物。
+
+    解析器(PySMI/PLY)的构造必须在调用线程完成:PLY 的 lex/yacc 建表不是
+    线程安全的,在后台线程首次构造曾在 CI 上段错误。因此把构造与真正的
+    编译/加载拆开:prepare() 在 UI 线程跑,execute() 在线程池跑。
+    """
+
+    module_names: list[str]
+    report: ImportReport
+    parser: MibParser | None = None
+    cancelled: bool = False
+
+
 class ImportService:
     """MIB 文件导入服务。"""
 
@@ -41,17 +56,17 @@ class ImportService:
         self._parser: MibParser | None = None
         self._root: MibNode | None = None
 
-    def import_files(
+    def prepare(
         self,
         file_paths: list[str],
         *,
         progress: ProgressCallback | None = None,
         cancelled: CancelCheck | None = None,
-    ) -> ImportReport:
-        """导入给定文件。
+    ) -> PreparedImport:
+        """读文件并构造解析器(应在主线程调用)。
 
-        progress 在每个文件解析前回调 (index, total, path);
-        cancelled 返回 True 时停止处理后续文件(已在进行的解析无法中断)。
+        progress 在每个文件读取前回调 (index, total, path);
+        cancelled 返回 True 时停止处理后续文件。
         """
         report = ImportReport()
         source_dirs: set[str] = set(self._sources)
@@ -67,9 +82,11 @@ class ImportService:
                 report.errors.append(f"文件不存在: {fp}")
 
         total = len(existing)
+        was_cancelled = False
         for index, path in enumerate(existing):
             if cancelled is not None and cancelled():
                 report.errors.append("导入已取消")
+                was_cancelled = True
                 break
             if progress is not None:
                 progress(index, total, str(path))
@@ -81,6 +98,9 @@ class ImportService:
                 if mtime is not None:
                     module_mtimes[name] = mtime
 
+        if was_cancelled:
+            return PreparedImport(module_names, report, None, True)
+
         # 重新导入会替换 parser:先清理旧 parser 的编译临时目录
         if self._parser is not None:
             self._parser.close()
@@ -90,14 +110,33 @@ class ImportService:
             cache_dir=self._cache_dir,
             user_mtimes=module_mtimes,
         )
-        result = self._parser.parse(module_names)
+        return PreparedImport(module_names, report, self._parser)
+
+    def execute(self, prepared: PreparedImport) -> ImportReport:
+        """编译并装载 MIB(可在线程池执行)。"""
+        report = prepared.report
+        if prepared.cancelled or prepared.parser is None:
+            return report
+
+        result = prepared.parser.parse(prepared.module_names)
         report.loaded_modules = result.loaded_modules
         report.errors.extend(result.errors)
         if result.loaded_modules:
-            builder = MibTreeBuilder(self._parser)
+            builder = MibTreeBuilder(prepared.parser)
             self._root = builder.build()
             report.node_count = builder.node_count
         return report
+
+    def import_files(
+        self,
+        file_paths: list[str],
+        *,
+        progress: ProgressCallback | None = None,
+        cancelled: CancelCheck | None = None,
+    ) -> ImportReport:
+        """同步导入(同步调用方/测试用):prepare + execute。"""
+        prepared = self.prepare(file_paths, progress=progress, cancelled=cancelled)
+        return self.execute(prepared)
 
     def get_root(self) -> MibNode:
         if self._root is None:

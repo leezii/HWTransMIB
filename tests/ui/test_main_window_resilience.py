@@ -65,10 +65,10 @@ def test_import_exception_shows_error_and_keeps_empty_state(
     patch_dialog(monkeypatch, ["/fake/broken-mib.txt"])
     calls = _patch_critical(monkeypatch)
 
-    def _raise(_paths, **kwargs):
+    def _raise(_prepared):
         raise RuntimeError("boom-import")
 
-    monkeypatch.setattr(w._import, "import_files", _raise)
+    monkeypatch.setattr(w._import, "execute", _raise)
 
     w._on_import()  # 不应抛异常
     qtbot.waitUntil(lambda: bool(calls), timeout=20000)
@@ -90,10 +90,10 @@ def test_auto_reload_exception_does_not_crash(
     ud.set_imports([if_mib])
     imp = ImportService(extra_sources=[str(fixtures_mibs_dir)])
 
-    def _raise(_paths, **kwargs):
+    def _raise(_prepared):
         raise RuntimeError("boom-reload")
 
-    monkeypatch.setattr(imp, "import_files", _raise)
+    monkeypatch.setattr(imp, "execute", _raise)
 
     w = MainWindow(imp, ud)  # 不应抛异常
     qtbot.addWidget(w)

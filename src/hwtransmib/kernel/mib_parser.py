@@ -99,22 +99,41 @@ logger = logging.getLogger(__name__)
 
 _warm_lock = threading.Lock()
 _warmed = False
+_shared_relaxed: Any = None
 
 # PySMI 的解析器/词法器共享部分全局状态,串行化编译更稳妥。
 _compile_lock = threading.Lock()
 
 
 def warm_up_compiler() -> None:
-    """在主线程预热 PySMI 词法器(幂等,首次约 20ms)。"""
-    global _warmed
+    """在主线程构造并缓存 PySMI 解析器(幂等,首次约 20ms)。
+
+    PLY 的 lex/yacc 建表依赖模块级全局状态且不是线程安全的;在 worker 里
+    首次构造曾于 CI(CPython 3.11)触发段错误。这里在主线程构造两个解析器
+    实例并复用:编译用的 _RelaxedParser 与 PySnmp 默认解析器(MibBuilder
+    构建时需要)。
+    """
+    global _warmed, _shared_relaxed
     with _warm_lock:
         if _warmed:
             return
         try:
-            _RelaxedParser()
+            _shared_relaxed = _RelaxedParser()
+            from pysnmp.smi import builder as pysnmp_builder
+            from pysnmp.smi import compiler as pysnmp_compiler
+
+            pysnmp_compiler.add_mib_compiler(pysnmp_builder.MibBuilder())
         except Exception:  # 预热失败不影响真正导入(仍会按原路径重试)
-            logging.getLogger(__name__).debug("PySMI 预热失败", exc_info=True)
+            logger.debug("PySMI 预热失败", exc_info=True)
         _warmed = True
+
+
+def _relaxed_parser() -> Any:
+    """共享的编译解析器(首次调用时构造;调用方需持 _compile_lock)。"""
+    global _shared_relaxed
+    if _shared_relaxed is None:
+        _shared_relaxed = _RelaxedParser()
+    return _shared_relaxed
 
 
 class MibParser:
@@ -206,7 +225,7 @@ class MibParser:
 
         # PySMI/PLY 共享全局状态,串行化整个编译过程
         with _compile_lock:
-            mc = MibCompiler(_RelaxedParser(), PySnmpCodeGen(), PyFileWriter(out_dir))
+            mc = MibCompiler(_relaxed_parser(), PySnmpCodeGen(), PyFileWriter(out_dir))
             # 显式导入的 MIB: 按模块名提供内容(str),优先命中
             if self._user_contents:
                 mc.add_sources(
