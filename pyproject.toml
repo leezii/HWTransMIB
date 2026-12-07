@@ -47,7 +47,7 @@ Issues = "https://github.com/leezii/HWTransMIB/issues"
 hwtransmib = "hwtransmib.ui.app:main"
 
 [build-system]
-requires = ["uv_build>=0.11.24,<0.12.0"]
+requires = ["uv_build>=0.11.24,<0.14.0"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
