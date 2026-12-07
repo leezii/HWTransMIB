@@ -652,6 +652,9 @@ def test_oid_column_auto_fits_long_content(make_window, qtbot):
     qtbot.waitExposed(w)
     w._model = model
     w._tree.setModel(model)
+    # 切到树页,隐藏页里的视图不会随窗口重排,视口会停留在旧宽度
+    w._show_tree_page()
+    qtbot.wait(50)
 
     w._apply_column_widths()
 
