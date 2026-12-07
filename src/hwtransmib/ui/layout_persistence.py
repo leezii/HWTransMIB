@@ -52,12 +52,24 @@ def _max_oid_width(tree: QTreeView) -> int:
     metrics = tree.fontMetrics()
     digit_width = metrics.horizontalAdvance("8")
     dot_width = metrics.horizontalAdvance(".")
-    widest = 0
+    widest_estimate = 0
+    max_length = 0
+    longest: list[str] = []
     for oid in iter_oids():
         dots = oid.count(".")
-        width = (len(oid) - dots) * digit_width + dots * dot_width
-        if width > widest:
-            widest = width
+        estimate = (len(oid) - dots) * digit_width + dots * dot_width
+        if estimate > widest_estimate:
+            widest_estimate = estimate
+        # 记录最长的若干条,它们的真实排版宽度才是可靠上界
+        length = len(oid)
+        if length > max_length:
+            max_length = length
+            longest = [oid]
+        elif length == max_length and len(longest) < 64:
+            longest.append(oid)
+
+    measured = max((metrics.horizontalAdvance(oid) for oid in longest), default=0)
+    widest = max(widest_estimate, measured)
     return widest + _OID_PADDING if widest else 0
 
 
