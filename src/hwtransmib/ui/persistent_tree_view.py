@@ -14,7 +14,7 @@ from typing import cast
 from PySide6.QtCore import QModelIndex, QPersistentModelIndex, Qt
 from PySide6.QtWidgets import QTreeView
 
-from hwtransmib.ui.layout_persistence import MIN_NAME_WIDTH, MIN_OID_WIDTH
+from hwtransmib.ui.layout_persistence import allocate_tree_widths
 
 
 class PersistentTreeView(QTreeView):
@@ -24,33 +24,30 @@ class PersistentTreeView(QTreeView):
         super().__init__(parent)
         # 记录"应展开"的节点 OID 集合
         self._expanded_oids: set[str] = set()
+        # 当前模型里最长 OID 的像素宽度(由 apply_tree_widths 写入)
+        self._content_oid_width = 0
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         self._fill_tree_width()
 
-    def _fill_tree_width(self) -> None:
-        """窗口宽度变化时让两列始终填满树区。
+    def set_content_oid_width(self, width: int) -> None:
+        """记录最长 OID 的像素宽度,供窗口缩放时约束列宽。"""
+        self._content_oid_width = max(0, width)
 
-        变宽:名称列吸收全部新增宽度;变窄:先压名称列到最小宽度,
-        再压 OID 列,仍不够时保留水平滚动条。
-        """
+    def _fill_tree_width(self) -> None:
+        """窗口缩放时按当前比例重新分配两列,保持均衡并填满树区。"""
         if self.model() is None or self.header().count() < 2:
             return
         viewport = self.viewport().width()
         if viewport <= 0:
             return
-        w0, w1 = self.columnWidth(0), self.columnWidth(1)
-        total = w0 + w1
-        if total < viewport:
-            w0 += viewport - total
-        elif total > viewport:
-            overflow = total - viewport
-            shrink_name = min(overflow, max(0, w0 - MIN_NAME_WIDTH))
-            w0 -= shrink_name
-            overflow -= shrink_name
-            if overflow > 0:
-                w1 = max(MIN_OID_WIDTH, w1 - overflow)
+        w0, w1 = allocate_tree_widths(
+            viewport,
+            self.columnWidth(0),
+            self.columnWidth(1),
+            self._content_oid_width,
+        )
         self.setColumnWidth(0, w0)
         self.setColumnWidth(1, w1)
 

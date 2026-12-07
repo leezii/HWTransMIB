@@ -56,8 +56,11 @@ def test_apply_tree_widths_uses_saved(qtbot):
     tree.show()
     qtbot.waitExposed(tree)
     apply_tree_widths(tree, [400, 200])
-    assert tree.columnWidth(1) == 200
-    assert tree.columnWidth(0) == tree.viewport().width() - 200
+
+    viewport = tree.viewport().width()
+    # 记录宽度按视口等比缩放,保持用户拖出来的 2:1 比例
+    assert tree.columnWidth(1) == round(200 * viewport / 600)
+    assert tree.columnWidth(0) + tree.columnWidth(1) == viewport
 
 
 def test_apply_tree_widths_fills_viewport(qtbot):
@@ -178,7 +181,10 @@ def test_apply_tree_widths_respects_wider_saved_oid(qtbot):
 
     apply_tree_widths(tree, [400, 700])
 
-    assert tree.columnWidth(1) == 700
+    viewport = tree.viewport().width()
+    # 用户拖宽的 OID 列不会被压回内容宽度,等比放大后仍大于 700
+    assert tree.columnWidth(1) >= 700
+    assert tree.columnWidth(0) + tree.columnWidth(1) == viewport
 
 
 def test_apply_tree_widths_keeps_name_visible_on_widen(qtbot):
@@ -196,3 +202,19 @@ def test_apply_tree_widths_keeps_name_visible_on_widen(qtbot):
     assert tree.columnWidth(1) >= tree.fontMetrics().horizontalAdvance(
         "1.3.6.1.4.1.9999.1.2.3.4.5.6.7.8.9.10.11.12.13.14.15"
     ) or tree.columnWidth(0) == 160
+
+
+def test_apply_tree_widths_default_is_balanced(qtbot):
+    """首次加载(无记录)按 3:2 分配,而不是把余量全给名称列。"""
+    tree = QTreeView()
+    qtbot.addWidget(tree)
+    tree.setModel(QStandardItemModel(0, 2, tree))
+    tree.resize(900, 300)
+    tree.show()
+    qtbot.waitExposed(tree)
+
+    apply_tree_widths(tree, None)
+
+    viewport = tree.viewport().width()
+    assert tree.columnWidth(0) + tree.columnWidth(1) == viewport
+    assert abs(tree.columnWidth(1) - round(viewport * 2 / 5)) <= 1

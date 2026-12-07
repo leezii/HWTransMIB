@@ -95,8 +95,8 @@ def test_restore_expanded_after_model_set(make_window, qtbot):
     assert w._tree.isExpanded(idx)
 
 
-def test_column_widths_default_ratio_2to1(make_window, qtbot):
-    """首次启动(无记录):节点列宽度 ≈ OID 列的 2 倍。"""
+def test_column_widths_default_ratio_3to2(make_window, qtbot):
+    """首次启动(无记录):节点列与 OID 列按 3:2 均分,避免 OID 贴右边。"""
     w = make_window()
     qtbot.addWidget(w)
     _setup_tree(w)
@@ -104,8 +104,8 @@ def test_column_widths_default_ratio_2to1(make_window, qtbot):
     w._apply_column_widths()
     w0 = w._tree.columnWidth(0)
     w1 = w._tree.columnWidth(1)
-    # 2:1 比例,允许 ±5px 误差(整数除法)
-    assert abs(w0 - 2 * w1) < 6, f"节点列{w0} vs OID列{w1} 比例非 2:1"
+    # 3:2 比例,允许 ±6px 误差(取整/内容约束)
+    assert abs(w0 - 1.5 * w1) < 6, f"节点列{w0} vs OID列{w1} 比例非 3:2"
 
 
 def test_column_widths_restored_from_config(make_window, qtbot):
@@ -121,8 +121,10 @@ def test_column_widths_restored_from_config(make_window, qtbot):
 
     w._apply_column_widths()
 
-    assert w._tree.columnWidth(1) == 200
-    assert w._tree.columnWidth(0) == w._tree.viewport().width() - 200
+    viewport = w._tree.viewport().width()
+    # 记录宽度按视口等比缩放(600 → 视口),保持保存时的 2:1 比例
+    assert w._tree.columnWidth(1) == round(200 * viewport / 600)
+    assert w._tree.columnWidth(0) + w._tree.columnWidth(1) == viewport
 
 
 def test_column_widths_persisted_on_close(make_window, qtbot):

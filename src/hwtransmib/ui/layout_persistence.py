@@ -30,6 +30,9 @@ def apply_table_widths(table: QTableWidget, saved: list | None,
 MIN_NAME_WIDTH = 160
 MIN_OID_WIDTH = 120
 _OID_PADDING = 16
+# 默认列宽比例(名称:OID = 3:2):既不让 OID 贴右边,也保证名称可读
+_DEFAULT_NAME_RATIO = 3
+_DEFAULT_OID_RATIO = 2
 
 
 def _max_oid_width(tree: QTreeView) -> int:
@@ -58,6 +61,42 @@ def _max_oid_width(tree: QTreeView) -> int:
     return widest + _OID_PADDING if widest else 0
 
 
+def allocate_tree_widths(
+    viewport: int, name_width: int, oid_width: int, oid_content: int
+) -> tuple[int, int]:
+    """按视口宽度等比分配两列,并保证 OID 内容可见、名称可读。
+
+    - 已有宽度(或默认比例)按视口等比缩放,保持用户拖出来的比例
+    - OID 列不低于内容所需宽度(不超过视口减名称最小宽度)
+    - 两列合计始终等于视口;视口过窄时保留最小值,由滚动条兜底
+    """
+    if viewport <= 0:
+        return max(name_width, MIN_NAME_WIDTH), max(oid_width, MIN_OID_WIDTH)
+
+    total = name_width + oid_width
+    if total > 0 and total != viewport:
+        name_width = round(name_width * viewport / total)
+    else:
+        name_width = viewport - oid_width
+    name_width = max(name_width, MIN_NAME_WIDTH)
+    oid_width = viewport - name_width
+
+    if oid_content > 0:
+        max_oid = max(MIN_OID_WIDTH, viewport - MIN_NAME_WIDTH)
+        if oid_width < oid_content:
+            oid_width = min(oid_content, max_oid)
+            name_width = viewport - oid_width
+
+    if name_width < MIN_NAME_WIDTH:
+        name_width = MIN_NAME_WIDTH
+        oid_width = viewport - name_width
+    if oid_width < MIN_OID_WIDTH:
+        oid_width = MIN_OID_WIDTH
+        name_width = max(MIN_NAME_WIDTH, viewport - oid_width)
+
+    return name_width, oid_width
+
+
 def apply_tree_widths(tree: QTreeView, saved: list | None) -> None:
     """MIB 树列宽:按内容自适应,保证 OID 不被截断;有记录时尊重手动宽度。
 
@@ -75,23 +114,17 @@ def apply_tree_widths(tree: QTreeView, saved: list | None) -> None:
     if saved and len(saved) == 2 and saved[0] > 0 and saved[1] > 0:
         w0, w1 = saved[0], saved[1]
     else:
-        total = max(viewport, 600)
-        w0 = total * 2 // 3
-        w1 = total - w0
+        w0 = viewport * _DEFAULT_NAME_RATIO // (
+            _DEFAULT_NAME_RATIO + _DEFAULT_OID_RATIO
+        )
+        w1 = viewport - w0
 
     needed = _max_oid_width(tree)
-    if needed > 0:
-        max_oid = max(MIN_OID_WIDTH, viewport - MIN_NAME_WIDTH)
-        w1 = min(max(w1, needed), max_oid)
-        if w0 + w1 > viewport:
-            w0 = max(MIN_NAME_WIDTH, viewport - w1)
+    setter = getattr(tree, "set_content_oid_width", None)
+    if callable(setter):
+        setter(needed)
 
-    w0 = max(w0, MIN_NAME_WIDTH)
-    w1 = max(w1, MIN_OID_WIDTH)
-    # 撑满树区:剩余宽度给名称列(OID 只需容纳内容)
-    if viewport > 0 and w0 + w1 < viewport:
-        w0 += viewport - (w0 + w1)
-
+    w0, w1 = allocate_tree_widths(viewport, w0, w1, needed)
     tree.setColumnWidth(0, w0)
     tree.setColumnWidth(1, w1)
 
