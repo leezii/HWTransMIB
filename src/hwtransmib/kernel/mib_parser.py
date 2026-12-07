@@ -199,6 +199,11 @@ class MibParser:
         """
         out_dir = self._compile_out
 
+        # PySMI 的 PyFileWriter 用 os.rename 落盘,而 Windows 的 rename
+        # 不能覆盖已存在文件:缓存过期时写入会抛 FileExistsError,旧 .py
+        # 继续被加载(改过的 MIB 永远不更新)。先删过期产物,让写入总是新建。
+        self._drop_stale_compiled(module_names)
+
         # PySMI/PLY 共享全局状态,串行化整个编译过程
         with _compile_lock:
             mc = MibCompiler(_RelaxedParser(), PySnmpCodeGen(), PyFileWriter(out_dir))
@@ -231,6 +236,25 @@ class MibParser:
         if not self._compile_source_added:
             self._builder.add_mib_sources(builder.DirMibSource(out_dir))
             self._compile_source_added = True
+
+    def _drop_stale_compiled(self, module_names: list[str]) -> None:
+        """删除比源文件旧的编译产物(含 pyc),规避 Windows rename 限制。"""
+        out = Path(self._compile_out)
+        pycache = out / "__pycache__"
+        for name in module_names:
+            source_mtime = self._user_mtimes.get(name)
+            if source_mtime is None:
+                continue
+            py_file = out / f"{name}.py"
+            try:
+                if not py_file.exists() or py_file.stat().st_mtime >= source_mtime:
+                    continue
+                py_file.unlink()
+                for pyc in pycache.glob(f"{name}.*.pyc"):
+                    pyc.unlink()
+                logger.debug("已删除过期编译缓存: %s", py_file)
+            except OSError:
+                logger.debug("清理过期编译缓存失败: %s", py_file, exc_info=True)
 
     def close(self) -> None:
         """清理一次性编译临时目录(持久缓存目录保留)。"""
