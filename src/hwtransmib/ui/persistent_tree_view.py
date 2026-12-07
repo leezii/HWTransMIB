@@ -14,6 +14,8 @@ from typing import cast
 from PySide6.QtCore import QModelIndex, QPersistentModelIndex, Qt
 from PySide6.QtWidgets import QTreeView
 
+from hwtransmib.ui.layout_persistence import MIN_NAME_WIDTH, MIN_OID_WIDTH
+
 
 class PersistentTreeView(QTreeView):
     """在行插入时自动应用记录的展开状态。"""
@@ -22,6 +24,35 @@ class PersistentTreeView(QTreeView):
         super().__init__(parent)
         # 记录"应展开"的节点 OID 集合
         self._expanded_oids: set[str] = set()
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._fill_tree_width()
+
+    def _fill_tree_width(self) -> None:
+        """窗口宽度变化时让两列始终填满树区。
+
+        变宽:名称列吸收全部新增宽度;变窄:先压名称列到最小宽度,
+        再压 OID 列,仍不够时保留水平滚动条。
+        """
+        if self.model() is None or self.header().count() < 2:
+            return
+        viewport = self.viewport().width()
+        if viewport <= 0:
+            return
+        w0, w1 = self.columnWidth(0), self.columnWidth(1)
+        total = w0 + w1
+        if total < viewport:
+            w0 += viewport - total
+        elif total > viewport:
+            overflow = total - viewport
+            shrink_name = min(overflow, max(0, w0 - MIN_NAME_WIDTH))
+            w0 -= shrink_name
+            overflow -= shrink_name
+            if overflow > 0:
+                w1 = max(MIN_OID_WIDTH, w1 - overflow)
+        self.setColumnWidth(0, w0)
+        self.setColumnWidth(1, w1)
 
     def set_expanded_oids(self, oids: set[str]) -> None:
         """设置应展开的节点 OID 集合,并对当前模型立即应用。

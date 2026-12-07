@@ -64,6 +64,7 @@ def apply_tree_widths(tree: QTreeView, saved: list | None) -> None:
     - OID 列至少容纳当前树里最长的 OID(上限为视口减去名称列最小宽度)
     - 用户手动拖宽过的 OID 列不会被缩回
     - 自动加宽挤压名称列时,名称列保留最小可用宽度
+    - 两列合计不足视口时由名称列吸收剩余宽度,列宽始终撑满树区
     """
     header = tree.header()
     header.setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)
@@ -85,8 +86,14 @@ def apply_tree_widths(tree: QTreeView, saved: list | None) -> None:
         if w0 + w1 > viewport:
             w0 = max(MIN_NAME_WIDTH, viewport - w1)
 
-    tree.setColumnWidth(0, max(w0, MIN_NAME_WIDTH))
-    tree.setColumnWidth(1, max(w1, MIN_OID_WIDTH))
+    w0 = max(w0, MIN_NAME_WIDTH)
+    w1 = max(w1, MIN_OID_WIDTH)
+    # 撑满树区:剩余宽度给名称列(OID 只需容纳内容)
+    if viewport > 0 and w0 + w1 < viewport:
+        w0 += viewport - (w0 + w1)
+
+    tree.setColumnWidth(0, w0)
+    tree.setColumnWidth(1, w1)
 
 
 def apply_detail_split(splitter: QSplitter, saved: list | None) -> None:

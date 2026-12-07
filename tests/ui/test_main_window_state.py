@@ -109,16 +109,20 @@ def test_column_widths_default_ratio_2to1(make_window, qtbot):
 
 
 def test_column_widths_restored_from_config(make_window, qtbot):
-    """有记录时:恢复用户保存的列宽。"""
+    """有记录时:恢复保存的 OID 列宽,名称列吸收剩余宽度撑满树区。"""
     w = make_window()
     qtbot.addWidget(w)
     _setup_tree(w)  # 列宽设置需要 model 存在
     cfg = w._ud.config()
     cfg["tree_column_widths"] = [400, 200]
     w._ud.set_config(cfg)
+    w.show()
+    qtbot.waitExposed(w)
+
     w._apply_column_widths()
-    assert w._tree.columnWidth(0) == 400
+
     assert w._tree.columnWidth(1) == 200
+    assert w._tree.columnWidth(0) == w._tree.viewport().width() - 200
 
 
 def test_column_widths_persisted_on_close(make_window, qtbot):

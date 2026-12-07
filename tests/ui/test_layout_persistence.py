@@ -44,16 +44,61 @@ def test_apply_table_widths_invalid_saved_fallback(qtbot):
 
 
 def test_apply_tree_widths_uses_saved(qtbot):
-    """MIB 树列宽:有效 saved 时应用。
+    """MIB 树列宽:有效 saved 时应用,OID 列保持记录值。
 
-    QTreeView 需有 2 列的 model,setColumnWidth 才会生效(否则 header 列数为 0)。
+    QTreeView 需有 2 列的 model,setColumnWidth 才会生效(否则 header 列数为 0);
+    剩余宽度由名称列吸收以撑满树区。
     """
     tree = QTreeView()
     qtbot.addWidget(tree)
     tree.setModel(QStandardItemModel(0, 2, tree))
+    tree.resize(800, 300)
+    tree.show()
+    qtbot.waitExposed(tree)
     apply_tree_widths(tree, [400, 200])
-    assert tree.columnWidth(0) == 400
     assert tree.columnWidth(1) == 200
+    assert tree.columnWidth(0) == tree.viewport().width() - 200
+
+
+def test_apply_tree_widths_fills_viewport(qtbot):
+    """两列合计小于视口时由名称列补足,右侧不留空白。"""
+    tree = QTreeView()
+    qtbot.addWidget(tree)
+    tree.setModel(QStandardItemModel(0, 2, tree))
+    tree.resize(900, 300)
+    tree.show()
+    qtbot.waitExposed(tree)
+
+    apply_tree_widths(tree, [200, 150])
+
+    viewport = tree.viewport().width()
+    assert tree.columnWidth(0) + tree.columnWidth(1) == viewport
+    assert tree.columnWidth(1) >= 150
+
+
+def test_tree_view_refills_width_on_window_resize(qtbot):
+    """窗口变宽后,名称列自动吸收新增宽度(不会右侧留白)。"""
+    from hwtransmib.ui.persistent_tree_view import PersistentTreeView
+
+    tree = PersistentTreeView()
+    qtbot.addWidget(tree)
+    tree.setModel(QStandardItemModel(0, 2, tree))
+    tree.resize(700, 300)
+    tree.show()
+    qtbot.waitExposed(tree)
+    tree.setColumnWidth(0, 300)
+    tree.setColumnWidth(1, 200)
+
+    tree.resize(1000, 300)
+    qtbot.wait(50)
+    viewport = tree.viewport().width()
+    assert tree.columnWidth(0) + tree.columnWidth(1) == viewport
+
+    # 窗口变窄:先压名称列,两列仍应填满树区
+    tree.resize(600, 300)
+    qtbot.wait(50)
+    viewport = tree.viewport().width()
+    assert tree.columnWidth(0) + tree.columnWidth(1) == viewport
 
 
 def test_apply_detail_split_uses_saved(qtbot):
