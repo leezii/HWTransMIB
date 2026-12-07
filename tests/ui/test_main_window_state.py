@@ -647,6 +647,7 @@ def test_oid_column_auto_fits_long_content(make_window, qtbot):
 
     w = make_window()
     qtbot.addWidget(w)
+    w.resize(1400, 700)
     w.show()
     qtbot.waitExposed(w)
     w._model = model

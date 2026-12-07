@@ -28,6 +28,8 @@ def apply_table_widths(table: QTableWidget, saved: list | None,
 
 
 MIN_NAME_WIDTH = 160
+# OID 内容放不下时,名称列可继续让位的硬下限
+MIN_NAME_HARD_WIDTH = 80
 MIN_OID_WIDTH = 120
 _OID_PADDING = 16
 # 默认列宽比例(名称:OID = 3:2):既不让 OID 贴右边,也保证名称可读
@@ -94,13 +96,13 @@ def allocate_tree_widths(
     oid_width = viewport - name_width
 
     if oid_content > 0:
-        max_oid = max(MIN_OID_WIDTH, viewport - MIN_NAME_WIDTH)
+        max_oid = max(MIN_OID_WIDTH, viewport - MIN_NAME_HARD_WIDTH)
         if oid_width < oid_content:
             oid_width = min(oid_content, max_oid)
             name_width = viewport - oid_width
 
-    if name_width < MIN_NAME_WIDTH:
-        name_width = MIN_NAME_WIDTH
+    if name_width < MIN_NAME_HARD_WIDTH:
+        name_width = MIN_NAME_HARD_WIDTH
         oid_width = viewport - name_width
     if oid_width < MIN_OID_WIDTH:
         oid_width = MIN_OID_WIDTH

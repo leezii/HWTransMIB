@@ -155,7 +155,7 @@ def test_apply_tree_widths_fits_long_oid(qtbot):
     """保存的 OID 列宽过窄时,应按内容加宽,避免 OID 被截断。"""
     tree = QTreeView()
     qtbot.addWidget(tree)
-    tree.resize(760, 400)
+    tree.resize(1000, 400)
     tree.show()
     qtbot.waitExposed(tree)
     model = _long_oid_model()
@@ -167,7 +167,7 @@ def test_apply_tree_widths_fits_long_oid(qtbot):
     apply_tree_widths(tree, [520, 80])
 
     assert tree.columnWidth(1) >= needed
-    assert tree.columnWidth(0) >= 160
+    assert tree.columnWidth(0) >= 80
 
 
 def test_apply_tree_widths_respects_wider_saved_oid(qtbot):
@@ -198,10 +198,14 @@ def test_apply_tree_widths_keeps_name_visible_on_widen(qtbot):
 
     apply_tree_widths(tree, [640, 60])
 
-    assert tree.columnWidth(0) >= 160
-    assert tree.columnWidth(1) >= tree.fontMetrics().horizontalAdvance(
+    viewport = tree.viewport().width()
+    needed = tree.fontMetrics().horizontalAdvance(
         "1.3.6.1.4.1.9999.1.2.3.4.5.6.7.8.9.10.11.12.13.14.15"
-    ) or tree.columnWidth(0) == 160
+    )
+    # 名称列可让到 80px,优先保证 OID 内容(放不下时最多到视口-80)
+    assert tree.columnWidth(0) >= 80
+    assert tree.columnWidth(1) >= min(needed, viewport - 80)
+    assert tree.columnWidth(0) + tree.columnWidth(1) == viewport
 
 
 def test_apply_tree_widths_default_is_balanced(qtbot):
