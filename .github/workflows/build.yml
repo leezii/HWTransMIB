@@ -41,7 +41,7 @@ jobs:
       # 无 secrets 时签名步骤自动跳过(GitHub 不允许 if 里直接读 secrets)
       HAS_APPLE_CERT: ${{ secrets.MACOS_CERT_P12 != '' }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Set up Python
         uses: actions/setup-python@v6
