@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import pytest
+
 from hwtransmib.kernel.index_codec import parse_date_and_time
 
 # 2026 = 0x07EA
