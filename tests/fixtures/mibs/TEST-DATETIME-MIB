@@ -1,0 +1,52 @@
+TEST-DATETIME-MIB DEFINITIONS ::= BEGIN
+
+IMPORTS
+    MODULE-IDENTITY, OBJECT-TYPE, enterprises
+        FROM SNMPv2-SMI
+    DateAndTime, DisplayString
+        FROM SNMPv2-TC;
+
+testDatetimeMIB MODULE-IDENTITY
+    LAST-UPDATED "202612080000Z"
+    ORGANIZATION "test"
+    CONTACT-INFO "test"
+    DESCRIPTION  "test"
+    ::= { enterprises 99999 }
+
+testDatetimeObjects OBJECT IDENTIFIER ::= { testDatetimeMIB 1 }
+
+testDatetimeTable OBJECT-TYPE
+    SYNTAX      SEQUENCE OF TestDatetimeEntry
+    MAX-ACCESS  not-accessible
+    STATUS      current
+    DESCRIPTION "t"
+    ::= { testDatetimeObjects 1 }
+
+testDatetimeEntry OBJECT-TYPE
+    SYNTAX      TestDatetimeEntry
+    MAX-ACCESS  not-accessible
+    STATUS      current
+    DESCRIPTION "e"
+    INDEX { testDatetimeIndex }
+    ::= { testDatetimeTable 1 }
+
+TestDatetimeEntry ::= SEQUENCE {
+    testDatetimeIndex DateAndTime,
+    testDatetimeValue DisplayString
+}
+
+testDatetimeIndex OBJECT-TYPE
+    SYNTAX      DateAndTime
+    MAX-ACCESS  not-accessible
+    STATUS      current
+    DESCRIPTION "i"
+    ::= { testDatetimeEntry 1 }
+
+testDatetimeValue OBJECT-TYPE
+    SYNTAX      DisplayString
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "v"
+    ::= { testDatetimeEntry 2 }
+
+END

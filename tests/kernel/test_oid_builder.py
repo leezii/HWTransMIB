@@ -263,3 +263,48 @@ def test_looks_integer_true_column_still_coerces(builder):
     )
     assert builder._looks_integer(spec, "100") is True
     assert builder._coerce(spec, "100") == 100
+
+
+# ---- DateAndTime 索引:常见格式归一化 + 范围校验 ----
+
+@pytest.fixture
+def datetime_builder(fixtures_mibs_dir, mib_cache_dir):
+    parser = MibParser(
+        extra_sources=[str(fixtures_mibs_dir)], cache_dir=mib_cache_dir
+    )
+    parser.parse(["TEST-DATETIME-MIB"])
+    root = MibTreeBuilder(parser).build()
+    return OidBuilder(parser=parser, root=root)
+
+
+def _datetime_column(builder):
+    return _find(builder._root, "1.3.6.1.4.1.99999.1.1.1.2")
+
+
+def test_datetime_index_local_time(datetime_builder):
+    node = _datetime_column(datetime_builder)
+    oid = datetime_builder.build(node, {"testDatetimeIndex": "2026-12-08,19:44:43.0"})
+    assert oid == "1.3.6.1.4.1.99999.1.1.1.2.8.7.234.12.8.19.44.43.0"
+
+
+def test_datetime_index_with_timezone(datetime_builder):
+    node = _datetime_column(datetime_builder)
+    oid = datetime_builder.build(
+        node, {"testDatetimeIndex": "2026-12-08 19:44:43.0+08:00"}
+    )
+    assert oid == "1.3.6.1.4.1.99999.1.1.1.2.11.7.234.12.8.19.44.43.0.43.8.0"
+
+
+def test_datetime_index_invalid_month_rejected(datetime_builder):
+    node = _datetime_column(datetime_builder)
+    with pytest.raises(OidBuildError) as excinfo:
+        datetime_builder.build(node, {"testDatetimeIndex": "2026-13-08,19:44:43.0"})
+    assert "月份" in str(excinfo.value)
+
+
+def test_datetime_index_validate_returns_friendly_error(datetime_builder):
+    node = _datetime_column(datetime_builder)
+    errors = datetime_builder.validate(
+        node, {"testDatetimeIndex": "2026-12-08,19:44:43.10"}
+    )
+    assert any("十分之一秒" in error for error in errors)

@@ -301,3 +301,39 @@ def test_saved_template_prefills_next_dialog(qtbot, community_setup, tmp_path):
     qtbot.addWidget(second)
 
     assert second._inputs["snmpCommunityIndex"].text() == "private"
+
+
+@pytest.fixture
+def datetime_setup(fixtures_mibs_dir, tmp_path, mib_cache_dir):
+    imp = ImportService(extra_sources=[str(fixtures_mibs_dir)], cache_dir=mib_cache_dir)
+    imp.import_files([str(fixtures_mibs_dir / "TEST-DATETIME-MIB")])
+    svc = OidBuildService(parser=imp.get_parser(), root=imp.get_root(),
+                          user_data=UserData(base_dir=tmp_path))
+    return svc, imp.get_root()
+
+
+def test_datetime_index_placeholder_shows_format(qtbot, datetime_setup):
+    """DateAndTime 索引输入框应提示可接受的格式,而不是只显示类型名。"""
+    svc, root = datetime_setup
+    node = root.find("1.3.6.1.4.1.99999.1.1.1.2")
+    dlg = OidBuilderDialog(node, svc)
+    qtbot.addWidget(dlg)
+
+    placeholder = dlg._inputs["testDatetimeIndex"].placeholderText()
+    assert "YYYY-MM-DD" in placeholder
+
+
+def test_save_template_works_for_datetime_index(qtbot, datetime_setup, tmp_path):
+    """DateAndTime 属于字符串类索引,保存模板同样可用。"""
+    svc, root = datetime_setup
+    user = tmp_path / "templates.json"
+    store = StringTemplateStore(user, write_path=user)
+    node = root.find("1.3.6.1.4.1.99999.1.1.1.2")
+    dlg = OidBuilderDialog(node, svc, store)
+    qtbot.addWidget(dlg)
+
+    dlg.set_index_value("testDatetimeIndex", "2026-12-08,19:44:43.0")
+    assert dlg._save_template_btn.isEnabled()
+    dlg._save_template_btn.click()
+
+    assert store.lookup("1.3.6.1.4.1.99999.1.1.1.1") == "2026-12-08,19:44:43.0"

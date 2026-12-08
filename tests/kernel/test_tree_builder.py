@@ -247,3 +247,34 @@ def test_classify_none_returns_subtree():
     """没有符号对象(探测失败)时按子树处理。"""
     builder = MibTreeBuilder(_FakeParser())
     assert builder._classify(None) is NodeType.SUBTREE
+
+
+# ---- DateAndTime 索引类型识别 ----
+
+
+
+@pytest.fixture
+def datetime_root(fixtures_mibs_dir, mib_cache_dir):
+    parser = MibParser(
+        extra_sources=[str(fixtures_mibs_dir)], cache_dir=mib_cache_dir
+    )
+    parser.parse(["TEST-DATETIME-MIB"])
+    return MibTreeBuilder(parser).build()
+
+
+def test_datetime_index_is_tagged_with_value_kind(datetime_root):
+    """DateAndTime 索引应标记为专用类型,供编码层做格式解析与校验。"""
+    row = datetime_root.find("1.3.6.1.4.1.99999.1.1.1")
+    assert row is not None and row.index_specs
+    spec = row.index_specs[0]
+    assert spec.syntax == "DateAndTime"
+    assert spec.is_integer is False
+    assert spec.value_kind == "dateandtime"
+
+
+def test_string_index_keeps_default_value_kind():
+    """普通字符串索引仍是 string(不误判为 DateAndTime)。"""
+    spec = IndexSpec(
+        column_name="name", column_oid="1.1", implied=False, syntax="DisplayString"
+    )
+    assert spec.value_kind == "string"

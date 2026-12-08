@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from hwtransmib.kernel.index_codec import DATE_AND_TIME_HINT
 from hwtransmib.kernel.model import MibNode, NodeType
 from hwtransmib.kernel.oid_builder import OidBuildError
 from hwtransmib.kernel.string_templates import StringTemplateStore
@@ -56,7 +57,7 @@ class OidBuilderDialog(QDialog):
             form = QFormLayout()
             for spec in specs:
                 edit = QLineEdit()
-                edit.setPlaceholderText(spec.syntax)
+                edit.setPlaceholderText(self._placeholder_for(spec))
                 edit.textChanged.connect(self._refresh)
                 self._inputs[spec.column_name] = edit
                 self._attach_completer(edit, spec)
@@ -87,6 +88,14 @@ class OidBuilderDialog(QDialog):
         cancel_btn.clicked.connect(self.reject)
         btn_row.addWidget(cancel_btn)
         layout.addLayout(btn_row)
+
+    def _placeholder_for(self, spec) -> str:
+        """索引输入框占位提示:DateAndTime 显示可接受的格式。"""
+        if getattr(spec, "value_kind", "") == "dateandtime" or (
+            spec.syntax or ""
+        ) == "DateAndTime":
+            return DATE_AND_TIME_HINT
+        return spec.syntax
 
     def _row_specs(self):
         """所属表行的索引规格(由 MibNode 提供,避免逻辑重复)。"""

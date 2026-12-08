@@ -11,6 +11,7 @@ from typing import Any
 
 from pysnmp.smi import error as smi_error
 
+from hwtransmib.kernel.index_codec import parse_date_and_time
 from hwtransmib.kernel.mib_parser import MibParser
 from hwtransmib.kernel.model import IndexSpec, MibNode, NodeType
 
@@ -95,6 +96,13 @@ class OidBuilder:
         except smi_error.SmiError:
             return None
 
+    @staticmethod
+    def _is_date_and_time(spec: IndexSpec) -> bool:
+        """是否为 DateAndTime 索引(含厂商基于它的派生 TC)。"""
+        return getattr(spec, "value_kind", "string") == "dateandtime" or (
+            spec.syntax or ""
+        ) == "DateAndTime"
+
     def _is_enum_name(self, spec: IndexSpec, raw: str) -> bool:
         """raw 是否为该列的合法枚举名(仅对带枚举列有效)。"""
         if not spec.named_values:
@@ -120,7 +128,7 @@ class OidBuilder:
             return True
         return raw.lstrip("-").isdigit()
 
-    def _coerce(self, spec: IndexSpec, raw: str) -> str | int:
+    def _coerce(self, spec: IndexSpec, raw: str) -> str | int | bytes:
         """将字符串输入转为 PySnmp 期望的索引值类型。
 
         带枚举的列:枚举名原样返回字符串(PySnmp getInstIdFromIndices 接受枚举名);
@@ -128,6 +136,11 @@ class OidBuilder:
         """
         if self._is_enum_name(spec, raw):
             return raw  # PySnmp 按枚举名编码为对应整数
+        if self._is_date_and_time(spec):
+            try:
+                return parse_date_and_time(raw)
+            except ValueError as exc:
+                raise OidBuildError(str(exc)) from None
         if self._looks_integer(spec, raw):
             try:
                 return int(raw)
@@ -149,6 +162,12 @@ class OidBuilder:
                     return []
                 return [f"{spec.column_name} 值 {raw!r} 不在枚举值 {sorted(valid_nums)} 内"]
             return [f"{spec.column_name} 需要枚举名或数字,得到 {raw!r}"]
+        if self._is_date_and_time(spec):
+            try:
+                parse_date_and_time(raw)
+            except ValueError as exc:
+                return [str(exc)]
+            return []
         # 无枚举列:保持原整数校验
         if self._looks_integer(spec, raw):
             try:
