@@ -2,6 +2,19 @@
 
 本项目所有显著变更记录在此。版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [v0.9.0] - 2026-12-08
+
+### 新增
+
+- **OID 构造对话框一键保存索引模板**:填好字符串索引值后点"保存为模板"即写入用户模板(`~/.hwtransmib/templates.json`),下次打开同一列自动预填。只对字符串类索引列(非整数/非枚举)生效;保留文件里已有条目、同一 OID 只覆盖不重复追加、临时文件 + `os.replace` 原子替换;随包内置模板保持只读
+- **DateAndTime 索引解析与校验**:此前完全依赖 PySnmp 的 prettyIn——只认逗号格式、不校验范围(月份 13、小时 25、时区 +14:30 都会被编码)。新增 `index_codec.parse_date_and_time`,兼容 RFC 2579 显示格式与 ISO 8601(空格或 `T` 分隔、`Z`、`±HH:MM`),无时区编 8 字节、带时区编 11 字节;校验月/日/时/分/秒(允许闰秒 60)/十分之一秒/时区 ≤ ±13:00,错误信息为中文
+- **`IndexSpec.value_kind`**:`string / integer / enum / dateandtime`,由 syntax 的 MRO 判定,厂商基于 DateAndTime 派生的 TC 也能识别;编码层据此分派,对话框对 DateAndTime 输入框显示格式提示
+
+### 测试
+
+- 新增 fixture `TEST-DATETIME-MIB` 与 32 条测试:模板写入/保留/覆盖/只读/预填,DateAndTime 解析边界(闰秒、负时区、缺省十分之一秒)、类型识别、OID 编码与校验
+- 全量 416 passed,ruff / mypy 通过
+
 ## [v0.8.9] - 2026-12-08
 
 ### 界面
