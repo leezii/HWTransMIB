@@ -483,7 +483,7 @@ def test_search_result_shows_dimension_label(make_window, qtbot, fixtures_mibs_d
     w = make_window()
     qtbot.addWidget(w)
     # 触发搜索(IF-MIB 已通过 fixture 导入)
-    w._on_search("ifDescr")
+    w._search_ctl.search("ifDescr")
     if w._search_results.count() > 0:
         text = w._search_results.item(0).text()
         # 应含维度标签 [名称] 或 [OID] 等
@@ -627,9 +627,9 @@ def test_search_no_result_shows_hint(make_window, qtbot):
     class FakeSvc:
         def search(self, q, limit=100):
             return []
-    w._search_svc = FakeSvc()
+    w._search_ctl.service = FakeSvc()
     w.show()
-    w._on_search("zzzznotfound")
+    w._search_ctl.search("zzzznotfound")
     qtbot.waitUntil(lambda: w._search_results.isVisible(), timeout=3000)
     texts = [w._search_results.item(r).text()
              for r in range(w._search_results.count())]

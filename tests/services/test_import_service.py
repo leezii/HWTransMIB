@@ -77,3 +77,35 @@ def test_import_can_be_cancelled_between_files(service, fixtures_mibs_dir):
 
     assert report.loaded_modules == []
     assert any("取消" in error for error in report.errors)
+
+
+def test_cancel_after_compile_keeps_previous_state(service, if_mib_path):
+    """编译完成后取消:丢弃本次结果,保留原有解析器与树。
+
+    取消不能只丢 UI 结果而不回滚后台,否则界面显示旧树、后台却已换成新
+    MIB,二者不一致。
+    """
+    service.import_files([str(if_mib_path)])
+    old_parser = service.get_parser()
+    old_root = service.get_root()
+
+    prepared = service.prepare([str(if_mib_path)])
+    report = service.execute(prepared, cancelled=lambda: True)
+
+    # 编译本身已完成,但结果没有被提交
+    assert report.loaded_modules == ["IF-MIB"]
+    assert service.get_parser() is old_parser
+    assert service.get_root() is old_root
+
+
+def test_failed_reimport_keeps_previous_state(service, if_mib_path):
+    """重新导入全部失败时,上一次成功的解析器与树保持不变。"""
+    service.import_files([str(if_mib_path)])
+    old_parser = service.get_parser()
+    old_root = service.get_root()
+
+    report = service.import_files(["/nonexistent/Fake-MIB"])
+
+    assert report.loaded_modules == []
+    assert service.get_parser() is old_parser
+    assert service.get_root() is old_root

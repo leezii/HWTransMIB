@@ -162,8 +162,8 @@ def test_search_shows_truncation_hint(make_window, qtbot, monkeypatch):
         def search(self, query):
             return [SearchResult(n, ["name"]) for n in nodes]
 
-    w._search_svc = _FakeService()
-    w._on_search("n")
+    w._search_ctl.service = _FakeService()
+    w._search_ctl.search("n")
     # 搜索已改为线程池异步执行
     qtbot.waitUntil(lambda: w._search_results.count() > 1, timeout=3000)
 
@@ -185,9 +185,9 @@ def test_import_dialog_reuses_last_dir(
     qtbot.addWidget(w)
 
     w._on_import()
-    qtbot.waitUntil(lambda: not w._import_running, timeout=20000)
+    qtbot.waitUntil(lambda: not w._import_ctl.running, timeout=20000)
     w._on_import()
-    qtbot.waitUntil(lambda: not w._import_running, timeout=20000)
+    qtbot.waitUntil(lambda: not w._import_ctl.running, timeout=20000)
 
     assert dirs[0] == ""
     assert dirs[1] == str(fixtures_mibs_dir)

@@ -59,6 +59,8 @@ class ImportController(QObject):
         self._auto = False
         self._paths: list[str] = []
         self._dialog: QProgressDialog | None = None
+        #: "prepare"(读文件/建解析器) 或 "compile"(编译装载)
+        self._phase = "idle"
 
     # ---- 对外 API ----
 
@@ -86,6 +88,7 @@ class ImportController(QObject):
         warm_up_compiler()
         self._running = True
         self._auto = auto
+        self._phase = "prepare"
         self._paths = list(paths)
         self._cancel_event.clear()
         self.status_changed.emit("正在重载上次导入的 MIB…" if auto else "正在导入 MIB…")
@@ -112,12 +115,32 @@ class ImportController(QObject):
         except Exception as exc:
             logger.exception("导入 MIB 失败")
             self._running = False
+            self._phase = "idle"
             self._close_dialog()
             self.failed.emit(str(exc), auto)
             return False
 
+        if prepared.cancelled:
+            self._running = False
+            self._phase = "idle"
+            self._close_dialog()
+            self.status_changed.emit("已取消导入")
+            return False
+
+        # 编译是 PySMI 的单次阻塞调用,无法按文件汇报进度:切成不确定进度,
+        # 避免进度条停在 (n-1)/n 看起来像卡死。
+        self._phase = "compile"
+        self._show_compiling()
         self._worker = self._spawn_worker(prepared)
         return True
+
+    def _show_compiling(self) -> None:
+        """把进度条切到"编译中"的不确定进度。"""
+        dialog = self._dialog
+        if dialog is None:
+            return
+        dialog.setLabelText("正在编译 MIB…")
+        dialog.setRange(0, 0)
 
     def _spawn_worker(self, prepared) -> threading.Thread:
         """在线程里编译/装载 MIB(解析器已在主线程构造好)。
@@ -127,10 +150,11 @@ class ImportController(QObject):
         """
         service = self._service
         signals = self._signals
+        is_cancelled = self._cancel_event.is_set
 
         def _work() -> None:
             try:
-                report = service.execute(prepared)
+                report = service.execute(prepared, cancelled=is_cancelled)
             except Exception as exc:  # 解析异常经信号转为主线程提示
                 logger.exception("导入 MIB 失败")
                 signals.failed.emit(str(exc))
@@ -150,11 +174,18 @@ class ImportController(QObject):
         return worker
 
     def cancel(self) -> None:
-        """用户取消:置位标志,当前文件解析完后停止。"""
+        """用户取消。
+
+        编译阶段无法中途打断 PySMI,但会在编译完成后丢弃结果、保留原状态,
+        因此取消之后界面与后台仍然一致。
+        """
         if not self._running:
             return
         self._cancel_event.set()
-        self.status_changed.emit("正在取消导入…")
+        if self._phase == "compile":
+            self.status_changed.emit("正在取消导入…(编译完成后丢弃本次结果)")
+        else:
+            self.status_changed.emit("正在取消导入…")
 
     # ---- 内部 ----
 
@@ -173,15 +204,20 @@ class ImportController(QObject):
         cancelled = self._cancel_event.is_set()
         auto = self._auto
         self._running = False
+        self._phase = "idle"
         self._close_dialog()
-        if not auto and cancelled:
-            self.status_changed.emit("已取消导入")
+        if cancelled:
+            # 取消后 ImportService 不会提交候选解析器,界面保持原样,
+            # 因此绝不能再用这份报告去装配树。
+            if not auto:
+                self.status_changed.emit("已取消导入")
             return
         self.loaded.emit(report, list(self._paths), auto)
 
     def _on_failed(self, message: str) -> None:
         auto = self._auto
         self._running = False
+        self._phase = "idle"
         self._close_dialog()
         self.failed.emit(message, auto)
 

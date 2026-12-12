@@ -110,6 +110,10 @@ class SearchController(QObject):
             self._nodes = []
             self.results_changed.emit([])
             return
+        # 丢弃尚未开始的旧查询:线程池只有一个线程,排队的旧查询会让这次
+        # 结果排在它们之后才出来。正在执行的那个无法中断,但 generation
+        # 已作废,其结果会被丢弃。
+        self._pool.clear()
         self._pool.start(_SearchTask(self._service, query, generation, self._signals))
 
     def invalidate(self) -> None:

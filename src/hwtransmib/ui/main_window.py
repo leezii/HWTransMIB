@@ -10,7 +10,6 @@
 from __future__ import annotations
 
 import base64
-import logging
 from pathlib import Path
 
 from PySide6.QtCore import QMimeData, Qt, QTimer
@@ -18,6 +17,7 @@ from PySide6.QtGui import (
     QAction,
     QDragEnterEvent,
     QDropEvent,
+    QIcon,
     QKeySequence,
     QShortcut,
 )
@@ -67,11 +67,8 @@ from hwtransmib.ui.mib_tree_model import MibTreeModel
 from hwtransmib.ui.oid_builder_dialog import OidBuilderDialog
 from hwtransmib.ui.persistent_tree_view import PersistentTreeView
 from hwtransmib.ui.property_panel import PropertyPanel
-from hwtransmib.ui.resources import resource_dir
+from hwtransmib.ui.resources import app_icon_path, resource_dir
 from hwtransmib.ui.search_controller import SearchController
-
-logger = logging.getLogger(__name__)
-
 
 # 节点图例:图标名 + 文字
 _LEGEND_ITEMS = [
@@ -97,16 +94,10 @@ class MainWindow(QMainWindow):
         self.resize(1000, 700)
         # 支持把 MIB 文件直接拖进窗口导入
         self.setAcceptDrops(True)
-        # 窗口图标(部分平台需在窗口对象上设置)
-        try:
-            from PySide6.QtGui import QIcon
-
-            from hwtransmib.ui.app import _app_icon_path
-            icon_path = _app_icon_path()
-            if icon_path:
-                self.setWindowIcon(QIcon(icon_path))
-        except Exception:
-            logger.debug("窗口图标加载失败", exc_info=True)
+        # 窗口图标(部分平台需在窗口对象上设置;应用级图标在 app.main 里设)
+        icon_path = app_icon_path()
+        if icon_path:
+            self.setWindowIcon(QIcon(icon_path))
         self._import = import_service
         self._ud = user_data
         # 公共模板(随包分发)默认自动解析;测试/外部可显式注入路径
@@ -204,28 +195,6 @@ class MainWindow(QMainWindow):
         self._apply_fav_column_widths()
         self._apply_hist_column_widths()
         self._refresh_history()
-
-    # ---- 兼容属性:旧代码/测试直接访问的内部状态 ----
-
-    @property
-    def _search_svc(self) -> SearchService | None:
-        return self._search_ctl.service
-
-    @_search_svc.setter
-    def _search_svc(self, value: SearchService | None) -> None:
-        self._search_ctl.service = value
-
-    @property
-    def _last_search_results(self) -> list:
-        return self._search_ctl.nodes
-
-    @property
-    def _import_running(self) -> bool:
-        return self._import_ctl.running
-
-    @property
-    def _import_progress_dialog(self):
-        return self._import_ctl.progress_dialog
 
     def _auto_reload_imports(self) -> None:
         """启动时自动重新导入上次记录的 MIB 文件(异步,不阻塞窗口显示)。"""
@@ -416,10 +385,6 @@ class MainWindow(QMainWindow):
         """导入给定文件路径(对话框/拖拽共用),异步执行。"""
         self._import_ctl.start(paths, auto=False)
 
-    def _on_import_cancelled(self) -> None:
-        """用户点击取消(兼容旧入口)。"""
-        self._import_ctl.cancel()
-
     def _on_import_loaded(self, report: ImportReport, paths: list[str], auto: bool) -> None:
         """导入完成:装配树并按结果提示。"""
         if not report.loaded_modules:
@@ -550,14 +515,6 @@ class MainWindow(QMainWindow):
             self._property.show_node(node)
             if node.is_constructible:
                 self._open_builder(node)
-
-    def _on_search(self, query: str) -> None:
-        """搜索入口(兼容旧调用):转发给搜索控制器。"""
-        self._search_ctl.search(query)
-
-    def _on_search_result_activated(self) -> None:
-        """结果列表项被点击/激活:跳转到对应节点。"""
-        self._search_ctl.activate_current()
 
     def _select_node(self, node: MibNode) -> None:
         """搜索/收藏定位:在树中展开并选中节点,更新属性面板。"""

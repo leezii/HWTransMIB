@@ -2,8 +2,8 @@
 import json
 from pathlib import Path
 
-from hwtransmib.ui.app import _app_icon_path, _standard_mibs_dir
-from hwtransmib.ui.resources import resource_dir
+from hwtransmib.ui.app import _standard_mibs_dir
+from hwtransmib.ui.resources import app_icon_path, resource_dir
 
 
 def test_standard_mibs_dir_found():
@@ -23,7 +23,7 @@ def test_standard_mibs_dir_contains_files():
 
 def test_app_icon_path_found():
     """应用图标能被定位。"""
-    path = _app_icon_path()
+    path = app_icon_path()
     assert path is not None
     assert "app-icon.png" in path
 
@@ -55,3 +55,88 @@ def test_bundled_templates_entries_well_formed():
         assert isinstance(entry.get("oid"), str) and entry["oid"]
         assert isinstance(entry.get("template"), str) and entry["template"]
 
+
+
+class _FakeTraversable:
+    """非 pathlib.Path 的 Traversable,模拟 zip/egg 包内资源。"""
+
+    def __init__(self, name: str = "") -> None:
+        self.name = name
+
+    def __truediv__(self, other: str) -> "_FakeTraversable":
+        return _FakeTraversable(other)
+
+    def is_dir(self) -> bool:
+        return True
+
+
+def test_resource_dir_survives_as_file_context(monkeypatch, tmp_path):
+    """zipimport 形态下返回的目录必须在 as_file 上下文退出后依然可用。
+
+    回归点:此前直接 return as_file(...) 里的路径,上下文一退出临时目录
+    就被删除,调用方拿到的是悬空路径(图标/QSS 静默失效)。
+    """
+    import contextlib
+    import shutil
+
+    from hwtransmib.ui import resources
+
+    payload = tmp_path / "payload"
+    (payload / "icons").mkdir(parents=True)
+    (payload / "icons" / "star.svg").write_text("<svg/>", encoding="utf-8")
+
+    @contextlib.contextmanager
+    def fake_as_file(_res):
+        extracted = tmp_path / "extracted"
+        shutil.copytree(payload, extracted)
+        try:
+            yield extracted
+        finally:
+            shutil.rmtree(extracted)  # as_file 的语义:上下文结束即清理
+
+    monkeypatch.setattr(
+        resources.importlib.resources, "files", lambda _pkg: _FakeTraversable()
+    )
+    monkeypatch.setattr(
+        resources.importlib.resources, "as_file", fake_as_file
+    )
+
+    result = resources.resource_dir("hwtransmib/ui/resources")
+
+    assert result is not None
+    assert Path(result, "icons", "star.svg").is_file()
+
+
+def test_resource_dir_prefers_pyinstaller_meipass(monkeypatch, tmp_path):
+    """PyInstaller onefile:优先用 sys._MEIPASS 下的解压目录。"""
+    import sys
+
+    target = tmp_path / "bundle" / "hwtransmib" / "ui" / "resources"
+    target.mkdir(parents=True)
+    monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path / "bundle"), raising=False)
+
+    assert resource_dir("hwtransmib/ui/resources") == str(target)
+
+
+def test_resource_dir_returns_none_when_missing():
+    assert resource_dir("hwtransmib/ui/does-not-exist") is None
+
+
+def test_extract_resource_dir_returns_none_for_file(monkeypatch, tmp_path):
+    """解压目标是文件而不是目录时返回 None,不抛异常。"""
+    import contextlib
+
+    from hwtransmib.ui import resources
+
+    not_a_dir = tmp_path / "plain.txt"
+    not_a_dir.write_text("x", encoding="utf-8")
+
+    @contextlib.contextmanager
+    def fake_as_file(_res):
+        yield not_a_dir
+
+    monkeypatch.setattr(
+        resources.importlib.resources, "as_file", fake_as_file
+    )
+
+    assert resources._extract_resource_dir(_FakeTraversable(), "x") is None

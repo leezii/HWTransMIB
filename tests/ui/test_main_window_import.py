@@ -53,7 +53,7 @@ def test_on_import_success_assembles_tree(make_window, qtbot, fixtures_mibs_dir,
     assert w._model is not None
     assert w._oid_svc is not None
     assert w._templates is not None
-    assert w._search_svc is not None
+    assert w._search_ctl.service is not None
     # imports 持久化
     assert if_mib in w._ud.imports()["files"]
     # 状态栏含"已加载"与节点数
@@ -136,7 +136,7 @@ def test_auto_reload_imports_on_startup(make_window, qtbot, fixtures_mibs_dir, t
     assert w._model is not None
     assert w._tree_stack.currentIndex() == 1
     assert "已重载" in w._status.text()
-    assert w._search_svc is not None
+    assert w._search_ctl.service is not None
 
 
 def test_auto_reload_skips_missing_files(make_window, qtbot, tmp_path):
@@ -177,7 +177,7 @@ def _write_templates(path, entries):
 def _import_if_mib(w, fixtures_mibs_dir, monkeypatch, qtbot):
     patch_dialog(monkeypatch, [str(fixtures_mibs_dir / "IF-MIB")])
     w._on_import()
-    qtbot.waitUntil(lambda: not w._import_running, timeout=20000)
+    qtbot.waitUntil(lambda: not w._import_ctl.running, timeout=20000)
 
 
 def test_default_bundled_templates_path_resolved(make_window, qtbot):
@@ -272,9 +272,9 @@ def test_import_runs_off_ui_thread(
     seen: dict[str, object] = {}
     original = w._import.execute
 
-    def spy(prepared):
+    def spy(prepared, **kwargs):
         seen["thread"] = threading.current_thread()
-        return original(prepared)
+        return original(prepared, **kwargs)
 
     monkeypatch.setattr(w._import, "execute", spy)
 
@@ -293,8 +293,8 @@ def test_import_shows_progress_dialog_then_closes(
 
     w._import_paths([str(fixtures_mibs_dir / "IF-MIB")])
 
-    assert w._import_progress_dialog is not None, "导入开始后应出现进度条"
-    qtbot.waitUntil(lambda: w._import_progress_dialog is None, timeout=20000)
+    assert w._import_ctl.progress_dialog is not None, "导入开始后应出现进度条"
+    qtbot.waitUntil(lambda: w._import_ctl.progress_dialog is None, timeout=20000)
     assert w._model is not None
 
 

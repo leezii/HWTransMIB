@@ -79,7 +79,7 @@ def _install_fakes(monkeypatch, icon_path=None):
         app_mod, "install_excepthook", lambda on_error=None: None
     )
     monkeypatch.setattr(app_mod, "apply_app_style", lambda app: None)
-    monkeypatch.setattr(app_mod, "_app_icon_path", lambda: icon_path)
+    monkeypatch.setattr(app_mod, "app_icon_path", lambda: icon_path)
     monkeypatch.setattr(app_mod, "_standard_mibs_dir", lambda: None)
 
 

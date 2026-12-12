@@ -16,6 +16,7 @@ from hwtransmib.paths import compiled_cache_dir
 from hwtransmib.persistence.user_data import UserData
 from hwtransmib.services.import_service import ImportService
 from hwtransmib.ui.main_window import MainWindow
+from hwtransmib.ui.resources import app_icon_path
 from hwtransmib.ui.resources import resource_dir as _resource_dir
 from hwtransmib.ui.single_instance import SingleInstance
 from hwtransmib.ui.styles import apply_app_style
@@ -24,15 +25,6 @@ from hwtransmib.ui.styles import apply_app_style
 def _standard_mibs_dir() -> str | None:
     """返回随包分发的标准 MIB 目录。"""
     return _resource_dir("hwtransmib/kernel/standard_mibs")
-
-
-def _app_icon_path() -> str | None:
-    """返回随包分发的应用图标。"""
-    path = _resource_dir("hwtransmib/ui/resources")
-    if path is None:
-        return None
-    candidate = Path(path) / "app-icon.png"
-    return str(candidate) if candidate.exists() else None
 
 
 def _compile_cache_dir() -> Path:
@@ -68,7 +60,7 @@ def main() -> int:
         )
 
         # 应用图标(窗口标题栏 + 任务栏)
-        icon_path = _app_icon_path()
+        icon_path = app_icon_path()
         if icon_path:
             app.setWindowIcon(QIcon(icon_path))
 

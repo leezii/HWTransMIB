@@ -101,30 +101,53 @@ class ImportService:
         if was_cancelled:
             return PreparedImport(module_names, report, None, True)
 
-        # 重新导入会替换 parser:先清理旧 parser 的编译临时目录
-        if self._parser is not None:
-            self._parser.close()
-        self._parser = MibParser(
+        # 只构造候选解析器,不替换当前状态:真正的替换在 execute() 成功后
+        # 进行。这样取消或失败时不会留下"后台已换、界面还是旧的"的分歧。
+        candidate = MibParser(
             extra_sources=list(source_dirs),
             user_contents=module_contents,
             cache_dir=self._cache_dir,
             user_mtimes=module_mtimes,
         )
-        return PreparedImport(module_names, report, self._parser)
+        return PreparedImport(module_names, report, candidate)
 
-    def execute(self, prepared: PreparedImport) -> ImportReport:
-        """编译并装载 MIB(可在线程池执行)。"""
+    def execute(
+        self,
+        prepared: PreparedImport,
+        *,
+        cancelled: CancelCheck | None = None,
+    ) -> ImportReport:
+        """编译并装载 MIB(可在线程池执行)。
+
+        `cancelled` 在编译完成后、提交结果前检查一次:编译本身是 PySMI 的
+        单次阻塞调用,无法中途打断,但取消后可以丢弃结果、保留原有解析器
+        与树,避免状态分歧。
+        """
         report = prepared.report
         if prepared.cancelled or prepared.parser is None:
             return report
 
-        result = prepared.parser.parse(prepared.module_names)
+        candidate = prepared.parser
+        result = candidate.parse(prepared.module_names)
         report.loaded_modules = result.loaded_modules
         report.errors.extend(result.errors)
-        if result.loaded_modules:
-            builder = MibTreeBuilder(prepared.parser)
-            self._root = builder.build()
-            report.node_count = builder.node_count
+
+        if cancelled is not None and cancelled():
+            candidate.close()
+            return report
+
+        if not result.loaded_modules:
+            # 全部失败:保持上一次成功的解析器与树不变,同样关闭候选
+            candidate.close()
+            return report
+
+        builder = MibTreeBuilder(candidate)
+        root = builder.build()
+        report.node_count = builder.node_count
+        previous, self._parser = self._parser, candidate
+        self._root = root
+        if previous is not None and previous is not candidate:
+            previous.close()
         return report
 
     def import_files(
@@ -136,7 +159,7 @@ class ImportService:
     ) -> ImportReport:
         """同步导入(同步调用方/测试用):prepare + execute。"""
         prepared = self.prepare(file_paths, progress=progress, cancelled=cancelled)
-        return self.execute(prepared)
+        return self.execute(prepared, cancelled=cancelled)
 
     def get_root(self) -> MibNode:
         if self._root is None:

@@ -65,7 +65,7 @@ def test_import_exception_shows_error_and_keeps_empty_state(
     patch_dialog(monkeypatch, ["/fake/broken-mib.txt"])
     calls = _patch_critical(monkeypatch)
 
-    def _raise(_prepared):
+    def _raise(_prepared, **_kwargs):
         raise RuntimeError("boom-import")
 
     monkeypatch.setattr(w._import, "execute", _raise)
