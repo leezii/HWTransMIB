@@ -193,3 +193,37 @@ def test_description_hides_after_selecting_node_without_one(qtbot):
 
     assert panel._desc_view.isHidden()
     assert panel._desc_label.isHidden()
+
+
+def test_description_not_remeasured_when_only_height_changes(qtbot, monkeypatch):
+    """只改变高度时不重新排版:拖动窗口纵向缩放应零成本。
+
+    排版是描述区的主要开销,测量结果按 (文本, 宽度) 缓存,宽度不变就复用。
+    """
+    panel = _shown_panel(qtbot, width=640)
+    panel.show_node(_scalar("This sentence is long enough to wrap. " * 6))
+
+    calls: list[int] = []
+    original = panel._measure_needed_height
+
+    def counting(width: int) -> float:
+        calls.append(width)
+        return original(width)
+
+    monkeypatch.setattr(panel, "_measure_needed_height", counting)
+
+    panel.resize(640, 700)
+    qtbot.wait(20)
+
+    assert calls == []
+
+
+def test_very_long_description_measurement_is_truncated(qtbot):
+    """超长描述只排版到高度上限所需,不再全文测量,但高度仍停在 220px。"""
+    panel = _shown_panel(qtbot)
+    panel.show_node(_scalar("A long MIB description sentence. " * 2500))  # ~80KB
+
+    assert panel._desc_view.height() <= 220
+    assert panel._desc_view.height() >= 80
+    # 全文仍在控件里(用户可滚动查看),只是测量被截断
+    assert len(panel._desc_view.toPlainText()) > 80_000

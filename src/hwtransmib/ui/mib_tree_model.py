@@ -18,6 +18,9 @@ from hwtransmib.kernel.model import MibNode, NodeType
 from hwtransmib.ui.icons import icon
 
 # 节点类型 → 图标名(对应 resources/icons/*.svg)
+#: 父节点子女数超过该值才建行号索引:窄节点线性扫描更快,也省内存
+_WIDE_PARENT = 64
+
 _ICON_NAME = {
     NodeType.MODULE: "module",
     NodeType.SUBTREE: "subtree",
@@ -37,6 +40,8 @@ class MibTreeModel(QAbstractItemModel):
         self._invisible = MibNode(oid="", name="", node_type=NodeType.SUBTREE)
         self._invisible.children = [root]
         root.parent = self._invisible
+        # 宽父节点的 子节点 id -> 行号 缓存(树是只读快照,无需失效)
+        self._row_maps: dict[int, tuple[MibNode, dict[int, int]]] = {}
 
     def index(self, row, column, parent=QModelIndex()):
         if not self.hasIndex(row, column, parent):
@@ -54,12 +59,7 @@ class MibTreeModel(QAbstractItemModel):
         parent = node.parent
         if parent is None or parent is self._invisible:
             return QModelIndex()
-        grand = parent.parent or self._invisible
-        if grand is self._invisible:
-            row = 0
-        else:
-            row = grand.children.index(parent)
-        return self.createIndex(row, 0, parent)
+        return self.createIndex(self._row_of(parent), 0, parent)
 
     def rowCount(self, parent=QModelIndex()):
         return len(self._node_from_index(parent).children)
@@ -124,6 +124,22 @@ class MibTreeModel(QAbstractItemModel):
         if node.parent is None or node.parent is self._invisible:
             return self.index(0, 0)
         parent_idx = self._index_of_node(node.parent)
-        # 在父的 children 中找本节点的行号
-        row = node.parent.children.index(node)
-        return self.index(row, 0, parent_idx)
+        return self.index(self._row_of(node), 0, parent_idx)
+
+    def _row_of(self, node: MibNode) -> int:
+        """node 在其父节点 children 中的行号。
+
+        窄父节点直接 `list.index()`(少量元素比建字典更快);宽父节点(厂商
+        MIB 里上千个兄弟并不罕见)先建一次 id→行号 映射,避免 Qt 每次调用
+        `parent()` 都做 O(n) 扫描。树构建完成后视为只读快照,缓存无需失效。
+        """
+        parent = node.parent
+        assert parent is not None
+        siblings = parent.children
+        if len(siblings) <= _WIDE_PARENT:
+            return siblings.index(node)
+        entry = self._row_maps.get(id(parent))
+        if entry is None or entry[0] is not parent:
+            entry = (parent, {id(child): i for i, child in enumerate(siblings)})
+            self._row_maps[id(parent)] = entry
+        return entry[1][id(node)]
