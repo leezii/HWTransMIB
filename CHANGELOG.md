@@ -2,6 +2,41 @@
 
 本项目所有显著变更记录在此。版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [v0.9.1] - 2026-12-12
+
+### 变更
+
+- **用户数据目录一次性迁移**:首次升级时把旧版 `~/.hwtransmib` 的内容复制到平台惯例目录(macOS `~/Library/Application Support/hwtransmib`、Windows `%LOCALAPPDATA%\hwtransmib`、Linux `$XDG_DATA_HOME/hwtransmib`),源目录保留、跳过可重建的编译缓存;迁移失败(权限/磁盘)时继续沿用旧目录,不丢数据。此前只要旧目录存在就永远停在那里,平台目录对老用户从不生效
+- **`IndexSpec.value_kind` 枚举优先**:整数枚举列本身也是 `is_integer=True`,此前先判整数使 `value_kind="enum"` 永远取不到;现在枚举列正确标记为 `enum`,纯整数仍是 `integer`
+
+### 修复
+
+- **导入取消不再造成前后端状态分歧**:`ImportService` 改为「候选解析器」模式——`prepare()` 只构造、不替换,`execute()` 在编译成功且未被取消时才提交解析器与树。此前取消会丢弃界面结果,但后台的解析器/树已被换成新 MIB,导致界面显示旧树、后台已是新数据;重新导入全部失败时同样保留上一次成功的状态
+- **编译阶段进度条改为不确定进度**:编译是 PySMI 的单次阻塞调用,无法按文件汇报,此前进度条停在 `(n-1)/n` 看起来像卡死;现在切到忙碌状态并显示"正在编译 MIB…"
+- **搜索不再堆积旧查询**:派发新搜索前清空线程池中尚未开始的旧任务。单线程池下排队的旧查询会让最新结果排在它们之后才出来
+- **MIB 描述/状态文本恒为空**:PySnmp 的 `MibBuilder.loadTexts` 默认 `False`,而 `add_mib_compiler` 会把该值快照进 `PyFileBorrower(genTexts=...)`,项目此前从未设置,于是生成的 `.py` 里被 `if mibBuilder.loadTexts:` 守卫的 `setDescription` 全部不执行——属性面板的描述区始终为空、按描述搜索恒为 0 命中。现在在 `add_mib_compiler` 之前打开 `loadTexts`,编译时传 `genTexts=True`;并把编译器 destination 指向应用自己的缓存目录,不再让 `~/.pysnmp/mibs` 被注册成排在前面的搜索源(那里的无文本旧产物会静默遮蔽新编译结果,且不受本项目缓存失效管理)
+- **编译缓存增加产物格式版本**(`texts1`):修复前的缓存不含描述文本,仅靠依赖版本无法区分,升级后会继续加载旧产物
+- **`resource_dir()` 在 zipimport 形态下返回悬空路径**:此前直接 `return` `as_file(...)` 上下文内的路径,上下文退出后临时目录即被删除(图标/QSS 静默失效)。现在常规安装直接返回真实路径,非文件系统形态解压到进程级临时目录并保留;Python 3.11 上 `as_file` 不支持目录时仍回退为 None
+
+### 重构
+
+- `MainWindow` 移除仅为测试保留的兼容属性(`_search_svc` / `_last_search_results` / `_import_running` / `_import_progress_dialog`)与转发方法(`_on_search` / `_on_search_result_activated` / `_on_import_cancelled`),测试改用 `_search_ctl` / `_import_ctl`
+- 应用图标路径收敛到 `resources.app_icon_path()`,`MainWindow` 不再在方法内导入私有的 `app._app_icon_path`(消除循环依赖)
+
+### 性能
+
+- **宽节点行号查找**:`MibTreeModel.parent()` / `index_from_oid()` 原先每次都 `children.index()` 线性扫描,上千个兄弟时单次约 0.8ms、全量展开退化为 O(n²)。现在仅当父节点子女数超过 64 时建一次 id→行号 映射,2000 兄弟下 `parent()` 全量遍历 204ms → 2.4ms;窄节点仍走线性扫描,不额外占内存
+- **描述区重排开销**:此前每次重排都新建 `QTextDocument` 并全文排版,拖动窗口时 40KB 描述约 36ms/次、80KB 约 72ms/次,选中长描述节点也要额外耗时。现在复用测量文档、按 (文本, 宽度) 缓存测量结果(只改高度时 0ms),并对超长文本只排版到 220px 上限所需的前若干字符——测量耗时恒定约 3.6ms,不再随文本长度增长;控件内仍保留全文,可滚动查看
+
+### 测试
+
+- 新增 3 条回归测试:解析器层 `loadTexts` 生效(描述与 STATUS 非空)、`MibTreeBuilder` 把描述带到 `MibNode`、按描述搜索命中;`compiled_cache_dir` 断言包含产物格式版本
+- 新增 2 条描述区测试:只改高度不重新排版、超长描述测量被截断且显示高度仍封顶
+- 新增 3 条导入/搜索测试:编译完成后取消保留原状态、重新导入全部失败保留原状态、新搜索清空待处理任务
+- 新增 6 条目录/类型测试:旧数据目录迁移、跳过缓存子目录、已有平台数据不覆盖、空旧目录、迁移失败回退、整数枚举索引标记为 `enum`(新增 fixture `TEST-ENUM-INDEX-MIB`)
+- 测试统一隔离 `Path.home`(`tests/conftest.py` 自动 fixture),避免目录迁移逻辑触碰真实用户数据
+- 新增 10 条:`paths` 平台分支(Windows 缺 `LOCALAPPDATA`、Windows/Linux 缓存目录、legacy 目录、包元数据缺失)、资源目录在 `as_file` 上下文退出后仍可用、宽父节点行号查找正确/缓存只建一次/窄节点不建缓存
+
 ## [v0.9.0] - 2026-12-08
 
 ### 新增
