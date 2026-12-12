@@ -197,10 +197,12 @@ class MibTreeBuilder:
             mro_names = [c.__name__ for c in type(syn).__mro__]
             is_integer = any("Integer" in n for n in mro_names)
             named_values = self._extract_named_values(syn)
-            if is_integer:
-                value_kind = "integer"
-            elif named_values:
+            # 枚举优先:整数枚举列也是 is_integer=True,先判整数会让
+            # value_kind="enum" 永远取不到。
+            if named_values:
                 value_kind = "enum"
+            elif is_integer:
+                value_kind = "integer"
             elif "DateAndTime" in mro_names:
                 value_kind = "dateandtime"
             else:

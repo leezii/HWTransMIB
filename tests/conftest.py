@@ -1,4 +1,5 @@
 """共享 pytest fixture。"""
+import pathlib
 from pathlib import Path
 
 import pytest
@@ -6,6 +7,17 @@ import pytest
 from hwtransmib.persistence.user_data import UserData
 from hwtransmib.services.import_service import ImportService
 from hwtransmib.ui.main_window import MainWindow
+
+
+@pytest.fixture(autouse=True)
+def _isolated_home(tmp_path, monkeypatch):
+    """所有测试隔离真实用户目录。
+
+    `paths.data_dir()` 首次调用会把旧版 `~/.hwtransmib` 迁移到平台数据目录,
+    测试若走默认路径就会去复制真实用户数据。这里统一把 `Path.home()`
+    指向临时目录。
+    """
+    monkeypatch.setattr(pathlib.Path, "home", classmethod(lambda cls: tmp_path))
 
 
 @pytest.fixture(scope="session")

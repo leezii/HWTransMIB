@@ -3,6 +3,7 @@ import pytest
 
 from hwtransmib.kernel.mib_parser import MibParser
 from hwtransmib.kernel.model import MibNode, NodeType
+from hwtransmib.kernel.search_index import SearchIndex
 from hwtransmib.kernel.tree_builder import MibTreeBuilder
 
 
@@ -24,6 +25,27 @@ def test_find_node_by_oid(root: MibNode):
     assert node is not None
     assert node.name == "ifDescr"
     assert node.node_type == NodeType.COLUMN
+
+
+def test_description_propagates_to_tree(root: MibNode):
+    """真实 MIB 的描述必须一路带到 MibNode。
+
+    UI 测试用合成 MibNode 覆盖了"有描述怎么显示",但没有任何测试断言
+    解析器真的取到了描述 —— 描述恒为空的问题正是从这个缺口漏过去的。
+    """
+    node = root.find("1.3.6.1.2.1.2.2.1.2")
+
+    assert node is not None
+    assert node.description, "ifDescr 的 description 为空"
+    assert "manufacturer" in node.description
+
+
+def test_description_is_searchable(root: MibNode):
+    """按描述搜索依赖 description 非空,这里做端到端守护。"""
+    results = SearchIndex(root).search("manufacturer")
+
+    assert [r.node.name for r in results] == ["ifDescr"]
+    assert "description" in results[0].matched
 
 
 @pytest.mark.parametrize(
@@ -278,3 +300,29 @@ def test_string_index_keeps_default_value_kind():
         column_name="name", column_oid="1.1", implied=False, syntax="DisplayString"
     )
     assert spec.value_kind == "string"
+
+
+# ---- 枚举索引类型识别 ----
+
+
+@pytest.fixture
+def enum_root(fixtures_mibs_dir, mib_cache_dir):
+    parser = MibParser(
+        extra_sources=[str(fixtures_mibs_dir)], cache_dir=mib_cache_dir
+    )
+    parser.parse(["TEST-ENUM-INDEX-MIB"])
+    return MibTreeBuilder(parser).build()
+
+
+def test_integer_enum_index_is_tagged_as_enum(enum_root):
+    """整数型枚举索引标记为 enum,而不是笼统的 integer。
+
+    枚举列本身也是整数类型,判定顺序若先看 is_integer,`value_kind="enum"`
+    就永远取不到,编码层也无法区分"纯整数"与"只能取枚举名/枚举值"。
+    """
+    row = enum_root.find("1.3.6.1.4.1.99998.1.1.1")
+    assert row is not None and row.index_specs
+    spec = row.index_specs[0]
+    assert spec.is_integer is True
+    assert dict(spec.named_values) == {"alpha": 1, "beta": 2, "gamma": 3}
+    assert spec.value_kind == "enum"

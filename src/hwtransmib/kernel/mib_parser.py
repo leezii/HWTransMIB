@@ -4,10 +4,13 @@
 MIB 源文件。本模块在 parse() 中先用 PySMI 的 MibCompiler 把纯文本 MIB
 (含内置标准 MIB 作依赖)统一编译到输出目录,再加载。
 
-正确编译方案(基于探测,避开 PyFileBorrower 的 EXTENSION_SUFFIXES 缺陷):
+编译方案(基于探测,避开 PyFileBorrower 的 EXTENSION_SUFFIXES 缺陷):
 - 把内置标准 MIB 纯文本目录 + 用户 MIB 目录都作为 FileReader source
-- 用 StubSearcher(不依赖已编译缓存,全部重新编译)
-- mc.compile(...) 统一编译标准 + 私有 MIB 及其依赖
+- 搜索器先查本实例产物目录的持久缓存(mtime 未变则复用),
+  StubSearcher 兜底内置基 MIB
+- mc.compile(..., genTexts=True) 统一编译标准 + 私有 MIB 及其依赖
+- MibBuilder 打开 loadTexts(必须在 add_mib_compiler 之前),否则生成的
+  .py 里 DESCRIPTION/STATUS 等文本块不会生效
 """
 from __future__ import annotations
 
@@ -146,6 +149,8 @@ class MibParser:
         此映射中的模块仍走 FileReader 兜底。
     cache_dir: 编译产物持久化目录。提供时跨进程复用已编译 .py(PyFileSearcher
         按 mtime 判断是否过期);为 None 时使用一次性临时目录(测试/默认)。
+        该目录同时作为 MibBuilder 的搜索源,并接收 PySnmp 运行时编译产物,
+        因此不会去读写 ~/.pysnmp/mibs 这类全局目录。
     """
 
     def __init__(
@@ -158,12 +163,10 @@ class MibParser:
         self._sources = list(extra_sources or [])
         self._user_contents = dict(user_contents or {})
         self._user_mtimes = dict(user_mtimes or {})
-        self._builder = builder.MibBuilder()
-        compiler.add_mib_compiler(self._builder)
         self._view: view.MibViewController | None = None
         self._loaded: set[str] = set()
-        self._compile_source_added = False
 
+        # 产物目录必须先确定:它同时会作为 MIB 搜索源(见下面的 add_mib_compiler)。
         if cache_dir is None:
             # 一次性临时目录:持有生命周期,close()/GC 时删除
             self._temp_dir: tempfile.TemporaryDirectory | None = (
@@ -175,6 +178,19 @@ class MibParser:
             self._temp_dir = None
             Path(cache_dir).mkdir(parents=True, exist_ok=True)
             self._compile_out = str(cache_dir)
+
+        self._builder = builder.MibBuilder()
+        # DESCRIPTION/STATUS/UNITS 等文本块在生成的 .py 里由
+        # `if mibBuilder.loadTexts:` 守卫,而 PySnmp 默认 loadTexts=False,
+        # 于是所有描述在运行时都是空串。必须在此打开,且必须早于
+        # add_mib_compiler —— 后者会把当前值快照进 PyFileBorrower(genTexts=...),
+        # 之后再改就不生效了。
+        self._builder.loadTexts = True
+        # destination 指向本实例的产物目录,而不是 PySnmp 默认的
+        # ~/.pysnmp/mibs:set_mib_compiler 会把该目录注册成搜索源,且排在
+        # 应用缓存之前;那里的 .py 是无文本的旧产物,也不受本项目的缓存
+        # 失效管理,会静默遮蔽刚编译出来的版本。
+        compiler.add_mib_compiler(self._builder, destination=self._compile_out)
 
     def parse(self, module_names: list[str]) -> ParseResult:
         """加载给定 MIB 模块(自动编译纯文本源文件 + 按依赖顺序补齐)。
@@ -241,7 +257,9 @@ class MibParser:
             # 先查持久缓存(mtime 未变则跳过编译),StubSearcher 兜底强制编译
             mc.add_searchers(PyFileSearcher(out_dir), StubSearcher())
 
-            compiled = mc.compile(*module_names)
+            # genTexts=True:让生成的 .py 带上 setDescription/setStatus 等文本块。
+            # 不加则产物永久是无文本版本,loadTexts 打开也没用。
+            compiled = mc.compile(*module_names, genTexts=True)
         for name, status in compiled.items():
             status_str = str(status)
             # 仅用户请求的模块失败才记录错误(标准依赖被顺带编译不算)
@@ -251,10 +269,8 @@ class MibParser:
                     f"模块 {name} 编译失败: {err or status_str}"
                 )
 
-        # 把编译产物目录加入 builder 搜索路径(只加一次)
-        if not self._compile_source_added:
-            self._builder.add_mib_sources(builder.DirMibSource(out_dir))
-            self._compile_source_added = True
+        # 产物目录已在 __init__ 经 add_mib_compiler(destination=...) 注册为
+        # 搜索源,这里不再重复添加。
 
     def _drop_stale_compiled(self, module_names: list[str]) -> None:
         """删除比源文件旧的编译产物(含 pyc),规避 Windows rename 限制。"""

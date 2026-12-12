@@ -18,6 +18,22 @@ def test_parse_single_mib(parser):
     assert len(result.errors) == 0
 
 
+def test_builder_loads_texts(parser):
+    """MibBuilder 必须开着 loadTexts,否则所有 DESCRIPTION 都是空串。
+
+    回归点:PySnmp 默认 loadTexts=False,且 add_mib_compiler 会快照该值
+    到 PyFileBorrower(genTexts=...),顺序错了之后再也改不回来。
+    """
+    parser.parse(["IF-MIB"])
+
+    (if_descr,) = parser.import_symbols("IF-MIB", "ifDescr")
+
+    assert if_descr.getDescription(), "ifDescr 的描述为空:loadTexts 未生效"
+    assert "manufacturer" in if_descr.getDescription()
+    # STATUS 文本块同样由 loadTexts 守卫
+    assert if_descr.getStatus() == "current"
+
+
 def test_get_oid_by_name(parser):
     parser.parse(["IF-MIB"])
     assert parser.get_oid_by_name("ifDescr") == "1.3.6.1.2.1.2.2.1.2"

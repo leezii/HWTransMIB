@@ -1,0 +1,52 @@
+TEST-ENUM-INDEX-MIB DEFINITIONS ::= BEGIN
+
+IMPORTS
+    MODULE-IDENTITY, OBJECT-TYPE, enterprises
+        FROM SNMPv2-SMI
+    DisplayString
+        FROM SNMPv2-TC;
+
+testEnumIndexMIB MODULE-IDENTITY
+    LAST-UPDATED "202612080000Z"
+    ORGANIZATION "test"
+    CONTACT-INFO "test"
+    DESCRIPTION  "test"
+    ::= { enterprises 99998 }
+
+testEnumObjects OBJECT IDENTIFIER ::= { testEnumIndexMIB 1 }
+
+testEnumTable OBJECT-TYPE
+    SYNTAX      SEQUENCE OF TestEnumEntry
+    MAX-ACCESS  not-accessible
+    STATUS      current
+    DESCRIPTION "t"
+    ::= { testEnumObjects 1 }
+
+testEnumEntry OBJECT-TYPE
+    SYNTAX      TestEnumEntry
+    MAX-ACCESS  not-accessible
+    STATUS      current
+    DESCRIPTION "e"
+    INDEX { testEnumIndex }
+    ::= { testEnumTable 1 }
+
+TestEnumEntry ::= SEQUENCE {
+    testEnumIndex INTEGER,
+    testEnumValue DisplayString
+}
+
+testEnumIndex OBJECT-TYPE
+    SYNTAX      INTEGER { alpha(1), beta(2), gamma(3) }
+    MAX-ACCESS  not-accessible
+    STATUS      current
+    DESCRIPTION "i"
+    ::= { testEnumEntry 1 }
+
+testEnumValue OBJECT-TYPE
+    SYNTAX      DisplayString
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "v"
+    ::= { testEnumEntry 2 }
+
+END
