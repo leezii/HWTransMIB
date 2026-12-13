@@ -303,7 +303,7 @@ dev = [
 requires-dist = [
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.10" },
     { name = "pyside6", specifier = ">=6.6,<7" },
-    { name = "pysmi", specifier = ">=1.5,<2" },
+    { name = "pysmi", specifier = ">=1.5,<3" },
     { name = "pysnmp", specifier = ">=7.1,<8" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },
     { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=5.0" },
@@ -343,6 +343,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/df/bf/f7da0350254c0ed7c72f3e33cef02e048281fec7ecec5f032d4aac52226b/jinja2-3.1.6.tar.gz", hash = "sha256:0137fb05990d35f1275a587e9aee6d56da821fc83491a0fb838183be43f66d6d", size = 245115, upload-time = "2025-03-05T20:05:02.478Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/62/a1/3d680cbfd5f4b8f15abc1d571870c5fc3e594bb582bc3b64ea099db13e56/jinja2-3.1.6-py3-none-any.whl", hash = "sha256:85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67", size = 134899, upload-time = "2025-03-05T20:05:00.369Z" },
+]
+
+[[package]]
+name = "lark"
+version = "1.3.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/da/34/28fff3ab31ccff1fd4f6c7c7b0ceb2b6968d8ea4950663eadcb5720591a0/lark-1.3.1.tar.gz", hash = "sha256:b426a7a6d6d53189d318f2b6236ab5d6429eaf09259f1ca33eb716eed10d2905", size = 382732, upload-time = "2025-10-27T18:25:56.653Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/82/3d/14ce75ef66813643812f3093ab17e46d3a206942ce7376d31ec2d36229e7/lark-1.3.1-py3-none-any.whl", hash = "sha256:c629b661023a014c37da873b4ff58a817398d12635d3bbb2c5a03be7fe5d1e12", size = 113151, upload-time = "2025-10-27T18:25:54.882Z" },
 ]
 
 [[package]]
@@ -656,15 +665,6 @@ wheels = [
 ]
 
 [[package]]
-name = "ply"
-version = "3.11"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/e5/69/882ee5c9d017149285cab114ebeab373308ef0f874fcdac9beb90e0ac4da/ply-3.11.tar.gz", hash = "sha256:00c7c1aaa88358b9c765b6d3000c6eec0ba42abca5351b095321aef446081da3", size = 159130, upload-time = "2018-02-15T19:01:31.097Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/a3/58/35da89ee790598a0700ea49b2a66594140f44dec458c07e8e3d4979137fc/ply-3.11-py2.py3-none-any.whl", hash = "sha256:096f9b8350b65ebd2fd1346b12452efe5b9607f7482813ffca50c22722a807ce", size = 49567, upload-time = "2018-02-15T19:01:27.172Z" },
-]
-
-[[package]]
 name = "pyasn1"
 version = "0.6.3"
 source = { registry = "https://pypi.org/simple" }
@@ -772,16 +772,16 @@ wheels = [
 
 [[package]]
 name = "pysmi"
-version = "1.6.3"
+version = "2.0.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "jinja2" },
-    { name = "ply" },
+    { name = "lark" },
     { name = "requests" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/e0/9c/ba0465dcbcbf93bec4e408b164cde7258cd3e77be4fcde5e835796cfb39f/pysmi-1.6.3.tar.gz", hash = "sha256:5d2eeb9e98bc149dee8f9256899d13789206769aab1637e33ac5f0dacaaf51fb", size = 62800, upload-time = "2026-01-23T00:30:19.919Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/12/63/f9a0a86e8778194a60a174637c399f03a7917634e88c7b8dcee243d6f6f6/pysmi-2.0.1.tar.gz", hash = "sha256:4bed6a7fa128cf09feea28d9b42ef40c78df3cf9c1088bf5a22ea401afdf7a15", size = 61173, upload-time = "2026-12-06T22:45:00.916Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b3/ec/b336b8fe0134077a3d07e3732c33398e7d2eed8410571e063cbd2c89d8e0/pysmi-1.6.3-py3-none-any.whl", hash = "sha256:fc2d796c252379e1b47aeea2e547ff339ca6df504cf6196cb3adad8054f41e7d", size = 87797, upload-time = "2026-01-23T00:30:18.823Z" },
+    { url = "https://files.pythonhosted.org/packages/06/4a/b172b3d6b6511dc0cbe9c03ac9c982105f489a1264bd52c262b8087f6ebb/pysmi-2.0.1-py3-none-any.whl", hash = "sha256:82a4b8de43ba81bce77a69f4ee7ce10de9b230f247e7f5acbb4d42a6c47ae1a2", size = 86458, upload-time = "2026-12-06T22:44:59.912Z" },
 ]
 
 [[package]]
